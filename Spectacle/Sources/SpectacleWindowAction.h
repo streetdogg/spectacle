@@ -21,6 +21,8 @@ extern SpectacleWindowAction *const kSpectacleWindowActionNextDisplay;
 extern SpectacleWindowAction *const kSpectacleWindowActionPreviousDisplay;
 extern SpectacleWindowAction *const kSpectacleWindowActionNextThird;
 extern SpectacleWindowAction *const kSpectacleWindowActionPreviousThird;
+extern SpectacleWindowAction *const kSpectacleWindowActionNextFifth;
+extern SpectacleWindowAction *const kSpectacleWindowActionPreviousFifth;
 
 BOOL SpectacleIsUndoWindowAction(SpectacleWindowAction *action);
 BOOL SpectacleIsRedoWindowAction(SpectacleWindowAction *action);

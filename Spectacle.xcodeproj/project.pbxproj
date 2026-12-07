@@ -22,6 +22,8 @@
 		2D20F0201CD18ED7003DDA5B /* SpectacleNextThirdWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0101CD18ED7003DDA5B /* SpectacleNextThirdWindowCalculationSpec.m */; };
 		2D20F0211CD18ED7003DDA5B /* SpectaclePreviousDisplayWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0111CD18ED7003DDA5B /* SpectaclePreviousDisplayWindowCalculationSpec.m */; };
 		2D20F0221CD18ED7003DDA5B /* SpectaclePreviousThirdWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0121CD18ED7003DDA5B /* SpectaclePreviousThirdWindowCalculationSpec.m */; };
+		2D20F0301CD18ED7003DDA5B /* SpectacleNextFifthWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0321CD18ED7003DDA5B /* SpectacleNextFifthWindowCalculationSpec.m */; };
+		2D20F0311CD18ED7003DDA5B /* SpectaclePreviousFifthWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0331CD18ED7003DDA5B /* SpectaclePreviousFifthWindowCalculationSpec.m */; };
 		2D20F0231CD18ED7003DDA5B /* SpectacleRightHalfWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0131CD18ED7003DDA5B /* SpectacleRightHalfWindowCalculationSpec.m */; };
 		2D20F0241CD18ED7003DDA5B /* SpectacleSmallerWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0141CD18ED7003DDA5B /* SpectacleSmallerWindowCalculationSpec.m */; };
 		2D20F0251CD18ED7003DDA5B /* SpectacleTopHalfWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0151CD18ED7003DDA5B /* SpectacleTopHalfWindowCalculationSpec.m */; };
@@ -136,6 +138,8 @@
 		2D20F0101CD18ED7003DDA5B /* SpectacleNextThirdWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectacleNextThirdWindowCalculationSpec.m; path = Sources/SpectacleNextThirdWindowCalculationSpec.m; sourceTree = "<group>"; };
 		2D20F0111CD18ED7003DDA5B /* SpectaclePreviousDisplayWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectaclePreviousDisplayWindowCalculationSpec.m; path = Sources/SpectaclePreviousDisplayWindowCalculationSpec.m; sourceTree = "<group>"; };
 		2D20F0121CD18ED7003DDA5B /* SpectaclePreviousThirdWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectaclePreviousThirdWindowCalculationSpec.m; path = Sources/SpectaclePreviousThirdWindowCalculationSpec.m; sourceTree = "<group>"; };
+		2D20F0321CD18ED7003DDA5B /* SpectacleNextFifthWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectacleNextFifthWindowCalculationSpec.m; path = Sources/SpectacleNextFifthWindowCalculationSpec.m; sourceTree = "<group>"; };
+		2D20F0331CD18ED7003DDA5B /* SpectaclePreviousFifthWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectaclePreviousFifthWindowCalculationSpec.m; path = Sources/SpectaclePreviousFifthWindowCalculationSpec.m; sourceTree = "<group>"; };
 		2D20F0131CD18ED7003DDA5B /* SpectacleRightHalfWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectacleRightHalfWindowCalculationSpec.m; path = Sources/SpectacleRightHalfWindowCalculationSpec.m; sourceTree = "<group>"; };
 		2D20F0141CD18ED7003DDA5B /* SpectacleSmallerWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectacleSmallerWindowCalculationSpec.m; path = Sources/SpectacleSmallerWindowCalculationSpec.m; sourceTree = "<group>"; };
 		2D20F0151CD18ED7003DDA5B /* SpectacleTopHalfWindowCalculationSpec.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectacleTopHalfWindowCalculationSpec.m; path = Sources/SpectacleTopHalfWindowCalculationSpec.m; sourceTree = "<group>"; };
@@ -376,6 +380,8 @@
 				2D20F0101CD18ED7003DDA5B /* SpectacleNextThirdWindowCalculationSpec.m */,
 				2D20F0111CD18ED7003DDA5B /* SpectaclePreviousDisplayWindowCalculationSpec.m */,
 				2D20F0121CD18ED7003DDA5B /* SpectaclePreviousThirdWindowCalculationSpec.m */,
+				2D20F0321CD18ED7003DDA5B /* SpectacleNextFifthWindowCalculationSpec.m */,
+				2D20F0331CD18ED7003DDA5B /* SpectaclePreviousFifthWindowCalculationSpec.m */,
 				2D20F0131CD18ED7003DDA5B /* SpectacleRightHalfWindowCalculationSpec.m */,
 				2DE03E471D7B8F5A004E80D6 /* SpectacleShortcutKeyBindingsSpec.m */,
 				2D58AE351D7D2D5300BFEEA2 /* SpectacleShortcutSpec.m */,
@@ -729,6 +735,8 @@
 				2D20F0201CD18ED7003DDA5B /* SpectacleNextThirdWindowCalculationSpec.m in Sources */,
 				2D20F0211CD18ED7003DDA5B /* SpectaclePreviousDisplayWindowCalculationSpec.m in Sources */,
 				2D20F0221CD18ED7003DDA5B /* SpectaclePreviousThirdWindowCalculationSpec.m in Sources */,
+				2D20F0301CD18ED7003DDA5B /* SpectacleNextFifthWindowCalculationSpec.m in Sources */,
+				2D20F0311CD18ED7003DDA5B /* SpectaclePreviousFifthWindowCalculationSpec.m in Sources */,
 				2D20F0231CD18ED7003DDA5B /* SpectacleRightHalfWindowCalculationSpec.m in Sources */,
 				2DE03E481D7B8F5A004E80D6 /* SpectacleShortcutKeyBindingsSpec.m in Sources */,
 				2D58AE361D7D2D5300BFEEA2 /* SpectacleShortcutSpec.m in Sources */,

@@ -192,7 +192,31 @@
 
   NSArray<SpectacleShortcut *> *shortcuts = [_shortcutStorage loadShortcutsWithAction:action];
   if (shortcuts.count != 0) {
-    [_shortcutManager manageShortcuts:shortcuts];
+    NSMutableArray<SpectacleShortcut *> *mergedShortcuts = [shortcuts mutableCopy];
+    NSMutableSet<NSString *> *existingNames = [NSMutableSet new];
+    for (SpectacleShortcut *shortcut in shortcuts) {
+      [existingNames addObject:shortcut.shortcutName];
+    }
+    for (SpectacleShortcut *defaultShortcut in SpectacleDefaultShortcutsWithAction(action)) {
+      if (![existingNames containsObject:defaultShortcut.shortcutName]) {
+        BOOL conflictsWithExisting = NO;
+        for (SpectacleShortcut *existing in shortcuts) {
+          if (!existing.isClearedShortcut && [existing isEqualToShortcut:defaultShortcut]) {
+            conflictsWithExisting = YES;
+            break;
+          }
+        }
+        if (conflictsWithExisting) {
+          [mergedShortcuts addObject:[[SpectacleShortcut alloc] initWithShortcutName:defaultShortcut.shortcutName
+                                                                     shortcutKeyCode:-1
+                                                                   shortcutModifiers:0
+                                                                      shortcutAction:action]];
+        } else {
+          [mergedShortcuts addObject:defaultShortcut];
+        }
+      }
+    }
+    [_shortcutManager manageShortcuts:mergedShortcuts];
   } else {
     [_shortcutManager manageShortcuts:SpectacleDefaultShortcutsWithAction(action)];
   }

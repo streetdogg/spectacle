@@ -112,6 +112,10 @@
     windowAction = kSpectacleWindowActionNextThird;
   } else if ([name isEqualToString:@"MoveToPreviousThird"]) {
     windowAction = kSpectacleWindowActionPreviousThird;
+  } else if ([name isEqualToString:@"MoveToNextFifth"]) {
+    windowAction = kSpectacleWindowActionNextFifth;
+  } else if ([name isEqualToString:@"MoveToPreviousFifth"]) {
+    windowAction = kSpectacleWindowActionPreviousFifth;
   } else if ([name isEqualToString:@"MakeLarger"]) {
     windowAction = kSpectacleWindowActionLarger;
   } else if ([name isEqualToString:@"MakeSmaller"]) {

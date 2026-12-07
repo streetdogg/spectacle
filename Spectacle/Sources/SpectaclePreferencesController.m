@@ -111,6 +111,8 @@ static NSString *localizedLabelForShortcutName(NSString *shortcutName)
       @"MoveToPreviousDisplay": @"ShortcutLabelMoveToPreviousDisplay",
       @"MoveToNextThird": @"ShortcutLabelMoveToNextThird",
       @"MoveToPreviousThird": @"ShortcutLabelMoveToPreviousThird",
+      @"MoveToNextFifth": @"ShortcutLabelMoveToNextFifth",
+      @"MoveToPreviousFifth": @"ShortcutLabelMoveToPreviousFifth",
       @"MakeLarger": @"ShortcutLabelMakeLarger",
       @"MakeSmaller": @"ShortcutLabelMakeSmaller",
       @"UndoLastMove": @"ShortcutLabelUndoLastMove",
@@ -230,6 +232,17 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   if ([shortcutName isEqualToString:@"MoveToPreviousThird"]) {
     return schematicIconWithFilledRect(^NSRect(NSRect r) {
       return NSMakeRect(r.origin.x, r.origin.y, r.size.width * 0.32, r.size.height);
+    });
+  }
+  if ([shortcutName isEqualToString:@"MoveToNextFifth"]) {
+    return schematicIconWithFilledRect(^NSRect(NSRect r) {
+      CGFloat w = r.size.width * 0.6;
+      return NSMakeRect(NSMaxX(r) - w, r.origin.y, w, r.size.height);
+    });
+  }
+  if ([shortcutName isEqualToString:@"MoveToPreviousFifth"]) {
+    return schematicIconWithFilledRect(^NSRect(NSRect r) {
+      return NSMakeRect(r.origin.x, r.origin.y, r.size.width * 0.6, r.size.height);
     });
   }
   if ([shortcutName isEqualToString:@"MoveToNextDisplay"]) {
@@ -651,6 +664,8 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
                                                 shortcutNames:@[@"MoveToCenter", @"MoveToFullscreen", @"MakeLarger", @"MakeSmaller"]];
   NSView *thirdsCard = [self buildShortcutCardWithTitle:NSLocalizedString(@"ShortcutCategoryThirds", @"Thirds section title")
                                           shortcutNames:@[@"MoveToNextThird", @"MoveToPreviousThird"]];
+  NSView *fifthsCard = [self buildShortcutCardWithTitle:NSLocalizedString(@"ShortcutCategoryFifths", @"Fifths section title")
+                                          shortcutNames:@[@"MoveToNextFifth", @"MoveToPreviousFifth"]];
   NSView *displaysCard = [self buildShortcutCardWithTitle:NSLocalizedString(@"ShortcutCategoryDisplays", @"Displays section title")
                                             shortcutNames:@[@"MoveToNextDisplay", @"MoveToPreviousDisplay"]];
 
@@ -660,7 +675,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   leftColumn.spacing = 12.0;
   [leftColumn setHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSStackView *rightColumn = [NSStackView stackViewWithViews:@[positionSizeCard, thirdsCard, displaysCard]];
+  NSStackView *rightColumn = [NSStackView stackViewWithViews:@[positionSizeCard, thirdsCard, fifthsCard, displaysCard]];
   rightColumn.orientation = NSUserInterfaceLayoutOrientationVertical;
   rightColumn.alignment = NSLayoutAttributeLeading;
   rightColumn.spacing = 12.0;
@@ -678,6 +693,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
 
     [positionSizeCard.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
     [thirdsCard.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
+    [fifthsCard.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
     [displaysCard.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
     [leftColumn.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
   ]];

@@ -53,6 +53,8 @@
            @"MoveToPreviousDisplay",
            @"MoveToNextThird",
            @"MoveToPreviousThird",
+           @"MoveToNextFifth",
+           @"MoveToPreviousFifth",
            @"MakeLarger",
            @"MakeSmaller",
            @"UndoLastMove",

@@ -19,6 +19,8 @@ SpectacleWindowAction *const kSpectacleWindowActionNextDisplay = @"SpectacleWind
 SpectacleWindowAction *const kSpectacleWindowActionPreviousDisplay = @"SpectacleWindowActionPreviousDisplay";
 SpectacleWindowAction *const kSpectacleWindowActionNextThird = @"SpectacleWindowActionNextThird";
 SpectacleWindowAction *const kSpectacleWindowActionPreviousThird = @"SpectacleWindowActionPreviousThird";
+SpectacleWindowAction *const kSpectacleWindowActionNextFifth = @"SpectacleWindowActionNextFifth";
+SpectacleWindowAction *const kSpectacleWindowActionPreviousFifth = @"SpectacleWindowActionPreviousFifth";
 
 BOOL SpectacleIsUndoWindowAction(SpectacleWindowAction *action)
 {

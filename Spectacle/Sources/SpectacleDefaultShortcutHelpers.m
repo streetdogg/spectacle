@@ -41,6 +41,8 @@ static NSArray<SpectacleShortcut *> *builtinDefaultShortcuts(void)
            [[SpectacleShortcut alloc] initWithShortcutName:@"MoveToPreviousDisplay" shortcutKeyBinding:@"ctrl+alt+cmd+left"],
            [[SpectacleShortcut alloc] initWithShortcutName:@"MoveToNextThird"       shortcutKeyBinding:@"ctrl+alt+right"],
            [[SpectacleShortcut alloc] initWithShortcutName:@"MoveToPreviousThird"   shortcutKeyBinding:@"ctrl+alt+left"],
+           [[SpectacleShortcut alloc] initWithShortcutName:@"MoveToNextFifth"       shortcutKeyBinding:@"ctrl+alt+shift+up"],
+           [[SpectacleShortcut alloc] initWithShortcutName:@"MoveToPreviousFifth"   shortcutKeyBinding:@"ctrl+alt+shift+down"],
            [[SpectacleShortcut alloc] initWithShortcutName:@"MakeLarger"            shortcutKeyBinding:@"ctrl+alt+shift+right"],
            [[SpectacleShortcut alloc] initWithShortcutName:@"MakeSmaller"           shortcutKeyBinding:@"ctrl+alt+shift+left"],
            [[SpectacleShortcut alloc] initWithShortcutName:@"UndoLastMove"          shortcutKeyBinding:@"alt+cmd+z"],
