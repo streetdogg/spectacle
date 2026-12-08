@@ -60,7 +60,7 @@ jobs:
 
           rm -rf "$DIST_DIR" "$DMG_STAGE"
           mkdir -p "$DIST_DIR" "$DMG_STAGE"
-          cp -R "$APP_PATH" "$DMG_STAGE/"
+          ditto "$APP_PATH" "$DMG_STAGE/Spectacle.app"
           ln -s /Applications "$DMG_STAGE/Applications"
           cp LICENSE.md "$DMG_STAGE/"
 

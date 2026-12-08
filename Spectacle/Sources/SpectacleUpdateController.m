@@ -612,7 +612,10 @@ static NSString *SpectacleTCCResetSnippet(NSArray<NSString *> *tccServices)
   NSInteger bestChecksumRank = 0;
 
   for (SpectacleGitHubAsset *asset in assets) {
-    if (![asset isKindOfClass:[SpectacleGitHubAsset class]] || asset.name.length == 0 || !asset.downloadURL) {
+    if (![asset isKindOfClass:[SpectacleGitHubAsset class]]
+        || asset.name.length == 0
+        || !asset.downloadURL
+        || ![asset.downloadURL.scheme.lowercaseString isEqualToString:@"https"]) {
       continue;
     }
     NSString *lower = asset.name.lowercaseString;
@@ -705,7 +708,7 @@ static NSString *SpectacleTCCResetSnippet(NSArray<NSString *> *tccServices)
       continue;
     }
     NSURL *downloadURL = [NSURL URLWithString:urlString];
-    if (!downloadURL) {
+    if (!downloadURL || ![downloadURL.scheme.lowercaseString isEqualToString:@"https"]) {
       continue;
     }
     int64_t size = [item[@"size"] respondsToSelector:@selector(longLongValue)] ? [item[@"size"] longLongValue] : 0;
@@ -762,6 +765,7 @@ static NSString *SpectacleTCCResetSnippet(NSArray<NSString *> *tccServices)
           @"if mv \"$NEW_APP\" \"$APP\" 2>/dev/null || ditto \"$NEW_APP\" \"$APP\"; then\n"
           @"  rm -rf \"$BACKUP\"\n"
           @"else\n"
+          @"  rm -rf \"$APP\"\n"
           @"  mv \"$BACKUP\" \"$APP\"\n"
           @"  exit 1\n"
           @"fi\n"
@@ -795,12 +799,12 @@ static NSString *SpectacleTCCResetSnippet(NSArray<NSString *> *tccServices)
   }
 
   return [NSString stringWithFormat:
-          @"mv %@ %@ && ((mv %@ %@ 2>/dev/null || ditto %@ %@) && rm -rf %@ || (mv %@ %@; exit 1)) && (xattr -dr com.apple.quarantine %@ 2>/dev/null || true) && (chmod +x %@/Contents/MacOS/* 2>/dev/null || true) && rm -rf %@ %@%@",
+          @"mv %@ %@ && ((mv %@ %@ 2>/dev/null || ditto %@ %@) && rm -rf %@ || (rm -rf %@; mv %@ %@; exit 1)) && (xattr -dr com.apple.quarantine %@ 2>/dev/null || true) && (chmod +x %@/Contents/MacOS/* 2>/dev/null || true) && rm -rf %@ %@%@",
           appQ, backupQ,
           newQ, appQ,
           newQ, appQ,
           backupQ,
-          backupQ, appQ,
+          appQ, backupQ, appQ,
           appQ,
           appQ,
           stageQ, zipQ,
@@ -1145,6 +1149,35 @@ static NSString *SpectacleTCCResetSnippet(NSArray<NSString *> *tccServices)
   }
 }
 
+- (void)failWithTitle:(NSString *)title message:(NSString *)message cleanupPath:(NSString *)cleanupPath
+{
+  if (cleanupPath.length > 0) {
+    [[NSFileManager defaultManager] removeItemAtPath:cleanupPath error:nil];
+  }
+  NSString *detail = message.length > 0 ? message : NSLocalizedString(@"UpdateAlertDownloadFailed", @"Download failed");
+  [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
+  dispatch_block_t showAlert = ^{
+    [self presentErrorAlertWithTitle:title message:detail];
+  };
+  if ([NSThread isMainThread]) {
+    showAlert();
+  } else {
+    dispatch_async(dispatch_get_main_queue(), showAlert);
+  }
+}
+
+- (void)sweepStaleUpdateDirectoriesInBaseURL:(NSURL *)baseURL keepingDirectoryNamed:(NSString *)activeName
+{
+  NSFileManager *fileManager = [NSFileManager defaultManager];
+  NSArray<NSString *> *entries = [fileManager contentsOfDirectoryAtPath:baseURL.path error:nil];
+  for (NSString *entry in entries) {
+    if ([entry isEqualToString:activeName]) {
+      continue;
+    }
+    [fileManager removeItemAtPath:[baseURL.path stringByAppendingPathComponent:entry] error:nil];
+  }
+}
+
 #pragma mark - Streaming Download & Incremental SHA-256 Verification
 
 - (void)startStreamingDownloadForRelease:(SpectacleGitHubRelease *)release asset:(SpectacleGitHubAsset *)asset
@@ -1156,38 +1189,35 @@ static NSString *SpectacleTCCResetSnippet(NSArray<NSString *> *tccServices)
   NSURL *updatesBaseURL = [[NSFileManager defaultManager].temporaryDirectory
                            URLByAppendingPathComponent:SpectacleUpdatesTempFolderName
                            isDirectory:YES];
-  NSString *tempRoot = [updatesBaseURL.path stringByAppendingPathComponent:[NSUUID UUID].UUIDString];
+  NSString *runFolderName = [NSUUID UUID].UUIDString;
+  NSString *tempRoot = [updatesBaseURL.path stringByAppendingPathComponent:runFolderName];
   NSError *dirError = nil;
   if (![[NSFileManager defaultManager] createDirectoryAtPath:tempRoot
                                  withIntermediateDirectories:YES
                                                   attributes:nil
                                                        error:&dirError]) {
-    NSString *detail = dirError.localizedDescription ?: NSLocalizedString(@"UpdateAlertDownloadFailed", @"Download failed");
-    [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-    [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                             message:detail];
+    [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                message:dirError.localizedDescription
+            cleanupPath:nil];
     return;
   }
+  [self sweepStaleUpdateDirectoriesInBaseURL:updatesBaseURL keepingDirectoryNamed:runFolderName];
 
   NSString *safeFileName = asset.name.lastPathComponent.length > 0 ? asset.name.lastPathComponent : @"Spectacle.zip";
   NSURL *destinationURL = [NSURL fileURLWithPath:[tempRoot stringByAppendingPathComponent:safeFileName]];
   if (![[NSFileManager defaultManager] createFileAtPath:destinationURL.path contents:nil attributes:nil]) {
-    [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
-    NSString *detail = NSLocalizedString(@"UpdateAlertDownloadFailed", @"Download failed");
-    [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-    [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                             message:detail];
+    [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                message:NSLocalizedString(@"UpdateAlertDownloadFailed", @"Download failed")
+            cleanupPath:tempRoot];
     return;
   }
 
   NSError *handleError = nil;
   NSFileHandle *fileHandle = [NSFileHandle fileHandleForWritingToURL:destinationURL error:&handleError];
   if (!fileHandle) {
-    [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
-    NSString *detail = handleError.localizedDescription ?: NSLocalizedString(@"UpdateAlertDownloadFailed", @"Download failed");
-    [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-    [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                             message:detail];
+    [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                message:handleError.localizedDescription
+            cleanupPath:tempRoot];
     return;
   }
 
@@ -1202,6 +1232,9 @@ static NSString *SpectacleTCCResetSnippet(NSArray<NSString *> *tccServices)
     self->_totalBytes = asset.size;
     self->_downloadedFileURL = nil;
     self->_downloadedChecksumVerified = NO;
+    if (self.onDownloadDidStart) {
+      self.onDownloadDidStart();
+    }
   }];
 
   [_downloadQueue addOperationWithBlock:^{
@@ -1422,15 +1455,9 @@ didCompleteWithError:(NSError *)error
   }
 
   if (effectiveError || !destinationURL || computedDigest.length != 64) {
-    if (tempRoot.length > 0) {
-      [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
-    }
-    NSString *detail = effectiveError.localizedDescription ?: NSLocalizedString(@"UpdateAlertDownloadFailed", @"Download failed");
-    [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-    dispatch_async(dispatch_get_main_queue(), ^{
-      [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                               message:detail];
-    });
+    [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                message:effectiveError.localizedDescription
+            cleanupPath:tempRoot];
     return;
   }
 
@@ -1489,12 +1516,9 @@ didCompleteWithError:(NSError *)error
     if (failureReason) {
       // Invariant #2: delete the unverified file immediately on checksum mismatch/failure.
       [[NSFileManager defaultManager] removeItemAtURL:destinationURL error:nil];
-      [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
-      [strongSelf setState:SpectacleUpdateStateError statusMessage:failureReason errorMessage:failureReason];
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [strongSelf presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertChecksumFailedTitle", @"Checksum failed title")
-                                       message:failureReason];
-      });
+      [strongSelf failWithTitle:NSLocalizedString(@"UpdateAlertChecksumFailedTitle", @"Checksum failed title")
+                        message:failureReason
+                    cleanupPath:tempRoot];
       return;
     }
 
@@ -1605,13 +1629,9 @@ didCompleteWithError:(NSError *)error
                                    withIntermediateDirectories:YES
                                                     attributes:nil
                                                          error:&error]) {
-      [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
-      NSString *detail = error.localizedDescription ?: NSLocalizedString(@"UpdateAlertExtractFailed", @"Extract failed");
-      [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                                 message:detail];
-      });
+      [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                  message:error.localizedDescription ?: NSLocalizedString(@"UpdateAlertExtractFailed", @"Extract failed")
+              cleanupPath:tempRoot];
       return;
     }
 
@@ -1624,13 +1644,9 @@ didCompleteWithError:(NSError *)error
     NSPipe *stderrPipe = [NSPipe pipe];
     ditto.standardError = stderrPipe;
     if (![ditto launchAndReturnError:&error]) {
-      [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
-      NSString *detail = error.localizedDescription ?: NSLocalizedString(@"UpdateAlertExtractFailed", @"Extract failed");
-      [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                                 message:detail];
-      });
+      [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                  message:error.localizedDescription ?: NSLocalizedString(@"UpdateAlertExtractFailed", @"Extract failed")
+              cleanupPath:tempRoot];
       return;
     }
     NSData *stderrData = [stderrPipe.fileHandleForReading readDataToEndOfFileAndReturnError:nil];
@@ -1638,15 +1654,11 @@ didCompleteWithError:(NSError *)error
 
     NSString *stagedAppPath = [SpectacleUpdateController firstAppBundlePathInDirectory:stageDir];
     if (ditto.terminationStatus != 0 || stagedAppPath.length == 0) {
-      [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
       NSString *stderrText = [[NSString alloc] initWithData:stderrData encoding:NSUTF8StringEncoding];
       stderrText = [stderrText stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-      NSString *detail = stderrText.length > 0 ? stderrText : NSLocalizedString(@"UpdateAlertExtractFailed", @"Extract failed");
-      [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-      dispatch_async(dispatch_get_main_queue(), ^{
-        [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                                 message:detail];
-      });
+      [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                  message:stderrText.length > 0 ? stderrText : NSLocalizedString(@"UpdateAlertExtractFailed", @"Extract failed")
+              cleanupPath:tempRoot];
       return;
     }
 
@@ -1673,10 +1685,13 @@ didCompleteWithError:(NSError *)error
 {
   pid_t pid = NSProcessInfo.processInfo.processIdentifier;
   NSString *bundleID = [SpectaclePermissionsManager bundleIdentifier];
-  NSArray<NSString *> *tccServices = [SpectaclePermissionsManager managedTCCServices];
+  NSArray<NSString *> *tccServices = [SpectaclePermissionsManager automaticPostUpdateTCCServices];
+  BOOL willResetAccessibility = [tccServices containsObject:@"Accessibility"];
+  SpectaclePermissionsManager *permissionsManager = [SpectaclePermissionsManager sharedManager];
 
   if (self.isAppParentWritable) {
     // Path A: parent directory writable (zero admin prompts).
+    [permissionsManager setPendingPostUpdateAccessibilityGrant:willResetAccessibility];
     [self flushStateSynchronouslyBeforeQuit];
 
     NSString *script = [SpectacleUpdateController buildWritableSwapScriptForPID:pid tccServices:tccServices];
@@ -1686,11 +1701,10 @@ didCompleteWithError:(NSError *)error
                                           arguments:@[targetAppPath, stagedAppPath, stageDir, zipPath, bundleID, tempRoot]
                                               error:&launchError];
     if (!launched) {
-      [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
-      NSString *detail = launchError.localizedDescription ?: NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title");
-      [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-      [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                               message:detail];
+      [permissionsManager setPendingPostUpdateAccessibilityGrant:NO];
+      [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                  message:launchError.localizedDescription
+              cleanupPath:tempRoot];
       return;
     }
 
@@ -1699,6 +1713,7 @@ didCompleteWithError:(NSError *)error
   }
 
   // Path B: parent directory requires administrator privileges.
+  [permissionsManager setPendingPostUpdateAccessibilityGrant:willResetAccessibility];
   [self flushStateSynchronouslyBeforeQuit];
 
   NSString *backupSuffix = [[NSUUID UUID].UUIDString substringToIndex:8];
@@ -1716,6 +1731,7 @@ didCompleteWithError:(NSError *)error
   NSAppleEventDescriptor *result = [appleScript executeAndReturnError:&errorDict];
 
   if (!result || errorDict != nil) {
+    [permissionsManager setPendingPostUpdateAccessibilityGrant:NO];
     [[NSFileManager defaultManager] removeItemAtPath:tempRoot error:nil];
     NSInteger errorCode = [errorDict[NSAppleScriptErrorNumber] integerValue];
     if (errorCode == SpectacleAppleScriptUserCanceledCode) {
@@ -1731,9 +1747,9 @@ didCompleteWithError:(NSError *)error
     NSString *detail = [errorDict[NSAppleScriptErrorMessage] isKindOfClass:[NSString class]]
       ? errorDict[NSAppleScriptErrorMessage]
       : NSLocalizedString(@"UpdateAlertCannotReplaceBody", @"Cannot replace app body");
-    [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-    [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                             message:detail];
+    [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                message:detail
+            cleanupPath:nil];
     return;
   }
 
@@ -1744,10 +1760,10 @@ didCompleteWithError:(NSError *)error
                            processName:@"relaunch-helper"
                              arguments:@[targetAppPath, bundleID]
                                  error:&relaunchError]) {
-    NSString *detail = relaunchError.localizedDescription ?: NSLocalizedString(@"UpdateAlertRelaunchFailed", @"Relaunch failed");
-    [self setState:SpectacleUpdateStateError statusMessage:detail errorMessage:detail];
-    [self presentErrorAlertWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
-                             message:detail];
+    [permissionsManager setPendingPostUpdateAccessibilityGrant:NO];
+    [self failWithTitle:NSLocalizedString(@"UpdateAlertInstallFailedTitle", @"Install failed title")
+                message:relaunchError.localizedDescription ?: NSLocalizedString(@"UpdateAlertRelaunchFailed", @"Relaunch failed")
+            cleanupPath:nil];
     return;
   }
 

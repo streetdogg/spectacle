@@ -83,6 +83,8 @@ typedef NS_ENUM(NSInteger, SpectacleUpdateState) {
 
 /// Synchronous state flush invoked before spawning the update swap helper and calling exit(0).
 @property (nonatomic, copy, nullable) dispatch_block_t onBeforeQuit;
+/// Invoked on the main thread when a download starts so menu-bar triggers can reveal live progress.
+@property (nonatomic, copy, nullable) dispatch_block_t onDownloadDidStart;
 
 - (void)startAutomaticUpdateChecksIfEnabled;
 - (void)checkForUpdatesInitiatedByUser:(BOOL)userInitiated;

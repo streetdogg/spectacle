@@ -69,22 +69,22 @@
   [self manageShortcuts];
   [self disableShortcutsIfFrontmostApplicationIsBlacklistedOrDisabled];
 
-  SpectaclePermissionsManager *permissionsManager = [SpectaclePermissionsManager sharedManager];
-  BOOL shouldOfferPostUpdateReset = [permissionsManager evaluateAndRecordCurrentAccessibilityState];
-  if (!permissionsManager.isAccessibilityTrusted) {
-    [self displayAccessibilityPromptOfferingPostUpdateReset:shouldOfferPostUpdateReset];
-  }
-
   __weak typeof(self) weakSelf = self;
   SpectacleUpdateController *updateController = [SpectacleUpdateController sharedController];
   updateController.onBeforeQuit = ^{
     [weakSelf flushPendingStateSynchronously];
   };
+  updateController.onDownloadDidStart = ^{
+    [weakSelf showGeneralPreferencesTab];
+  };
   [updateController startAutomaticUpdateChecksIfEnabled];
+
+  [self configureAccessibilityOnLaunch];
 }
 
 - (void)dealloc
 {
+  [[SpectaclePermissionsManager sharedManager] stopMonitoringAccessibilityTrust];
   [[NSNotificationCenter defaultCenter] removeObserver:self];
   [[NSWorkspace sharedWorkspace].notificationCenter removeObserver:self];
 }
@@ -332,10 +332,14 @@
 
 - (BOOL)validateMenuItem:(NSMenuItem *)menuItem
 {
-  if (menuItem.action == @selector(checkForUpdates:)) {
-    return ![SpectacleUpdateController sharedController].isBusy;
-  }
   return YES;
+}
+
+- (void)showGeneralPreferencesTab
+{
+  [self activateApplication];
+  [_preferencesController selectTabWithIdentifier:SpectacleSettingsTabGeneralIdentifier animated:NO];
+  [_preferencesController showWindow:self];
 }
 
 - (void)flushPendingStateSynchronously
@@ -350,7 +354,9 @@
 - (IBAction)checkForUpdates:(id)sender
 {
   SpectacleUpdateController *updater = [SpectacleUpdateController sharedController];
-  if (updater.state == SpectacleUpdateStateAvailable || updater.state == SpectacleUpdateStateReadyToInstallDMG) {
+  if (updater.isBusy) {
+    [self showGeneralPreferencesTab];
+  } else if (updater.state == SpectacleUpdateStateAvailable || updater.state == SpectacleUpdateStateReadyToInstallDMG) {
     [updater presentAvailableUpdateAlertIfPossible];
   } else {
     [updater checkForUpdatesInitiatedByUser:YES];
@@ -372,70 +378,51 @@
 
 #pragma mark - Accessibility
 
-- (void)displayAccessibilityPromptOfferingPostUpdateReset:(BOOL)offerPostUpdateReset
+- (void)configureAccessibilityOnLaunch
 {
-  [self activateApplication];
   SpectaclePermissionsManager *permissionsManager = [SpectaclePermissionsManager sharedManager];
-  BOOL isSandboxed = [SpectaclePermissionsManager isSandboxed];
+  BOOL didResetDuringUpdate = [permissionsManager consumePendingPostUpdateAccessibilityGrant];
+  BOOL shouldOfferPostUpdateReset = [permissionsManager evaluateAndRecordCurrentAccessibilityState];
 
-  NSAlert *alert = [NSAlert new];
-  alert.alertStyle = NSAlertStyleWarning;
-
-  if (offerPostUpdateReset) {
-    alert.messageText = NSLocalizedString(@"AccessibilityPromptPostUpdateTitle", @"Post-update accessibility alert title");
-    if (isSandboxed) {
-      NSString *command = [SpectaclePermissionsManager manualResetCommandForBundleIdentifier:[SpectaclePermissionsManager bundleIdentifier]];
-      alert.informativeText = [NSString stringWithFormat:NSLocalizedString(@"AccessibilityPromptPostUpdateSandboxedBodyFormat", @"Post-update sandboxed accessibility alert body"), command];
-      [alert addButtonWithTitle:NSLocalizedString(@"PermissionsButtonCopyCommand", @"Copy Command button")];
-      [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")];
-      [alert addButtonWithTitle:NSLocalizedString(@"UpdateButtonLater", @"Later button")];
-
-      NSModalResponse response = [alert runModal];
-      [permissionsManager markResetAttemptedForCurrentBuild];
-      if (response == NSAlertFirstButtonReturn) {
-        [permissionsManager copyCommandToPasteboard:command];
-      } else if (response == NSAlertSecondButtonReturn) {
-        [permissionsManager openAccessibilitySettings];
-      }
-      return;
-    }
-
-    alert.informativeText = NSLocalizedString(@"AccessibilityPromptPostUpdateBody", @"Post-update accessibility alert body");
-    [alert addButtonWithTitle:NSLocalizedString(@"PermissionsButtonResetAndOpenSettings", @"Reset & Open Settings button")];
-    [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")];
-    [alert addButtonWithTitle:NSLocalizedString(@"UpdateButtonLater", @"Later button")];
-
-    NSModalResponse response = [alert runModal];
-    if (response == NSAlertFirstButtonReturn) {
-      [permissionsManager resetAndOpenAccessibilitySettingsFromWindow:nil confirmIfTrusted:NO];
-    } else {
-      [permissionsManager markResetAttemptedForCurrentBuild];
-      if (response == NSAlertSecondButtonReturn) {
-        [permissionsManager openAccessibilitySettings];
-      }
-    }
+  if (permissionsManager.isAccessibilityTrusted) {
     return;
   }
 
-  alert.messageText = NSLocalizedString(@"AccessibilityPromptTitle", @"Accessibility alert title");
-  alert.informativeText = NSLocalizedString(@"AccessibilityPromptBody", @"Accessibility alert body");
-  [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")];
-  [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerResetButton", @"Reset & Re-grant button")];
-  [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityPromptQuitButton", @"Quit button")];
+  __weak typeof(self) weakSelf = self;
+  [permissionsManager startMonitoringAccessibilityTrustWithGrantedHandler:^{
+    __strong typeof(weakSelf) strongSelf = weakSelf;
+    if (!strongSelf) {
+      return;
+    }
+    [strongSelf enableShortcutsIfPermitted];
+    [strongSelf disableShortcutsIfFrontmostApplicationIsBlacklistedOrDisabled];
+  }];
 
-  NSModalResponse response = [alert runModal];
-  if (response == NSAlertFirstButtonReturn) {
-    [permissionsManager openAccessibilitySettings];
-  } else if (response == NSAlertSecondButtonReturn) {
-    [permissionsManager resetAndOpenAccessibilitySettingsFromWindow:nil confirmIfTrusted:NO];
-  } else {
-    [NSApp terminate:nil];
+  if (didResetDuringUpdate) {
+    // The swap helper already ran `tccutil reset Accessibility`; avoid a redundant second reset.
+    [permissionsManager markResetAttemptedForCurrentBuild];
   }
+
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (permissionsManager.isAccessibilityTrusted) {
+      return;
+    }
+    if (didResetDuringUpdate || !shouldOfferPostUpdateReset) {
+      // Register the fresh binary in macOS's Accessibility list via the native prompt.
+      [permissionsManager promptSystemAccessibilityDialog];
+    }
+    // Present the non-blocking Settings window with the Accessibility banner (and post-update Reset button if stale).
+    [self showPreferencesWindow:self];
+  });
 }
 
 - (void)recordAccessibilityStateIfAuthorized
 {
-  [[SpectaclePermissionsManager sharedManager] evaluateAndRecordCurrentAccessibilityState];
+  SpectaclePermissionsManager *permissionsManager = [SpectaclePermissionsManager sharedManager];
+  [permissionsManager evaluateAndRecordCurrentAccessibilityState];
+  if (permissionsManager.isAccessibilityTrusted) {
+    [permissionsManager stopMonitoringAccessibilityTrust];
+  }
 }
 
 #pragma mark - Workspace notifications

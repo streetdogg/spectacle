@@ -24,6 +24,16 @@ NSString * const SpectacleSettingsTabDisabledAppsIdentifier = @"DisabledApps";
 static NSString * const SpectacleDisabledApplicationsDidChangeNotification = @"SpectacleDisabledApplicationsDidChangeNotification";
 static NSString * const SpectacleToolbarTabSwitcherIdentifier = @"SpectacleTabSwitcher";
 
+static const CGFloat SpectacleWindowHorizontalMargin = 20.0;
+static const CGFloat SpectacleWindowVerticalMargin = 16.0;
+static const CGFloat SpectacleCardSpacing = 12.0;
+static const CGFloat SpectacleColumnSpacing = 14.0;
+static const CGFloat SpectacleFooterSpacing = 16.0;
+static const CGFloat SpectacleCardHorizontalPadding = 14.0;
+static const CGFloat SpectacleCardVerticalPadding = 12.0;
+static const CGFloat SpectacleShortcutsContentWidth = 680.0;
+static const CGFloat SpectacleCompactContentWidth = 520.0;
+
 #pragma mark - Card Container View
 
 @interface SpectacleCardView : NSView
@@ -84,6 +94,7 @@ static NSString * const SpectacleToolbarTabSwitcherIdentifier = @"SpectacleTabSw
 @property (nonatomic, copy) NSString *bundleIdentifier;
 @property (nonatomic, copy) NSString *displayName;
 @property (nonatomic, strong) NSImage *icon;
+@property (nonatomic, assign) BOOL isFallbackIcon;
 @property (nonatomic, assign) BOOL isBuiltIn;
 @end
 
@@ -290,7 +301,9 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSStackView *_rootStack;
   NSView *_accessibilityBanner;
   NSTextField *_accessibilityBannerLabel;
+  NSStackView *_accessibilityBannerButtons;
   NSButton *_accessibilityResetButton;
+  NSLayoutConstraint *_accessibilityBannerWidthConstraint;
   NSView *_tabContentHost;
 
   NSView *_shortcutsTabView;
@@ -363,6 +376,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   [self reloadDisabledAppsList];
   [self refreshAccessibilityBanner];
   [self resizeWindowToFitAnimated:NO];
+  [self.window makeFirstResponder:nil];
   [super showWindow:sender];
 }
 
@@ -382,6 +396,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   _toolbar.delegate = self;
   _toolbar.displayMode = NSToolbarDisplayModeIconOnly;
   _toolbar.allowsUserCustomization = NO;
+  _toolbar.centeredItemIdentifiers = [NSSet setWithObject:SpectacleToolbarTabSwitcherIdentifier];
   window.toolbar = _toolbar;
 
   _accessibilityBanner = [self buildAccessibilityBanner];
@@ -391,12 +406,16 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   _rootStack = [NSStackView stackViewWithViews:@[_accessibilityBanner, _tabContentHost]];
   _rootStack.orientation = NSUserInterfaceLayoutOrientationVertical;
   _rootStack.alignment = NSLayoutAttributeCenterX;
-  _rootStack.spacing = 0.0;
+  _rootStack.spacing = SpectacleCardSpacing;
+  _rootStack.edgeInsets = NSEdgeInsetsMake(SpectacleWindowVerticalMargin, 0.0, 0.0, 0.0);
+  _rootStack.detachesHiddenViews = YES;
   _rootStack.translatesAutoresizingMaskIntoConstraints = NO;
 
   NSView *container = [NSView new];
   [container addSubview:_rootStack];
   window.contentView = container;
+
+  _accessibilityBannerWidthConstraint = [_accessibilityBanner.widthAnchor constraintEqualToConstant:(SpectacleShortcutsContentWidth + SpectacleWindowHorizontalMargin * 2.0)];
 
   NSLayoutGuide *contentLayoutGuide = window.contentLayoutGuide;
   [NSLayoutConstraint activateConstraints:@[
@@ -404,7 +423,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
     [_rootStack.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
     [_rootStack.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
     [_rootStack.trailingAnchor constraintEqualToAnchor:container.trailingAnchor],
-    [_accessibilityBanner.widthAnchor constraintEqualToAnchor:_rootStack.widthAnchor],
+    _accessibilityBannerWidthConstraint,
     [_tabContentHost.widthAnchor constraintEqualToAnchor:_rootStack.widthAnchor],
   ]];
 
@@ -457,7 +476,14 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   [openButton setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
   [openButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSStackView *row = [NSStackView stackViewWithViews:@[iconView, _accessibilityBannerLabel, _accessibilityResetButton, openButton]];
+  _accessibilityBannerButtons = [NSStackView stackViewWithViews:@[_accessibilityResetButton, openButton]];
+  _accessibilityBannerButtons.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+  _accessibilityBannerButtons.alignment = NSLayoutAttributeCenterY;
+  _accessibilityBannerButtons.spacing = 6.0;
+  [_accessibilityBannerButtons setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [_accessibilityBannerButtons setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  NSStackView *row = [NSStackView stackViewWithViews:@[iconView, _accessibilityBannerLabel, _accessibilityBannerButtons]];
   row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   row.alignment = NSLayoutAttributeCenterY;
   row.spacing = 10.0;
@@ -465,20 +491,20 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
 
   [card addSubview:row];
   [NSLayoutConstraint activateConstraints:@[
-    [row.topAnchor constraintEqualToAnchor:card.topAnchor constant:8.0],
-    [row.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-8.0],
-    [row.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12.0],
-    [row.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12.0],
+    [row.topAnchor constraintEqualToAnchor:card.topAnchor constant:10.0],
+    [row.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-10.0],
+    [row.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:SpectacleCardHorizontalPadding],
+    [row.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-SpectacleCardHorizontalPadding],
   ]];
 
   NSView *wrapper = [NSView new];
   wrapper.translatesAutoresizingMaskIntoConstraints = NO;
   [wrapper addSubview:card];
   [NSLayoutConstraint activateConstraints:@[
-    [card.topAnchor constraintEqualToAnchor:wrapper.topAnchor constant:12.0],
-    [card.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:0.0],
-    [card.leadingAnchor constraintEqualToAnchor:wrapper.leadingAnchor constant:20.0],
-    [card.trailingAnchor constraintEqualToAnchor:wrapper.trailingAnchor constant:-20.0],
+    [card.topAnchor constraintEqualToAnchor:wrapper.topAnchor],
+    [card.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor],
+    [card.leadingAnchor constraintEqualToAnchor:wrapper.leadingAnchor constant:SpectacleWindowHorizontalMargin],
+    [card.trailingAnchor constraintEqualToAnchor:wrapper.trailingAnchor constant:-SpectacleWindowHorizontalMargin],
   ]];
 
   return wrapper;
@@ -497,11 +523,12 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   [self updatePermissionsControls];
 
   BOOL shouldHide = trusted;
-  if (_accessibilityBanner.hidden != shouldHide) {
+  BOOL visibilityChanged = (_accessibilityBanner.hidden != shouldHide);
+  if (visibilityChanged) {
     _accessibilityBanner.hidden = shouldHide;
-    if (self.window.isVisible) {
-      [self resizeWindowToFitAnimated:YES];
-    }
+  }
+  if (self.window.isVisible) {
+    [self resizeWindowToFitAnimated:visibilityChanged];
   }
 }
 
@@ -629,13 +656,46 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   [self resizeWindowToFitAnimated:animated];
 }
 
+- (CGFloat)targetContentWidthForSelectedTab
+{
+  if ([_selectedTabIdentifier isEqualToString:SpectacleSettingsTabShortcutsIdentifier]) {
+    return SpectacleShortcutsContentWidth;
+  }
+  return SpectacleCompactContentWidth;
+}
+
+- (void)updateWrappingLabelMaxWidthsForContentWidth:(CGFloat)contentWidth
+{
+  CGFloat buttonsWidth = _accessibilityBannerButtons.fittingSize.width;
+  // inner card width minus icon (16pt), two horizontal stack gaps (10pt each), and button cluster.
+  CGFloat bannerLabelWidth = MAX(140.0, contentWidth - (SpectacleCardHorizontalPadding * 2.0) - 16.0 - 20.0 - buttonsWidth);
+  _accessibilityBannerLabel.preferredMaxLayoutWidth = bannerLabelWidth;
+  [_accessibilityBannerLabel invalidateIntrinsicContentSize];
+
+  if (_updateStatusLabel) {
+    CGFloat innerWidth = contentWidth - (SpectacleCardHorizontalPadding * 2.0);
+    CGFloat usedWidth = _checkForUpdatesButton.fittingSize.width + 10.0;
+    if (!_cancelUpdateButton.hidden) {
+      usedWidth += _cancelUpdateButton.fittingSize.width + 10.0;
+    }
+    _updateStatusLabel.preferredMaxLayoutWidth = MAX(140.0, innerWidth - usedWidth);
+    [_updateStatusLabel invalidateIntrinsicContentSize];
+  }
+}
+
 - (void)resizeWindowToFitAnimated:(BOOL)animated
 {
+  CGFloat targetContentWidth = [self targetContentWidthForSelectedTab];
+  CGFloat targetWindowWidth = targetContentWidth + (SpectacleWindowHorizontalMargin * 2.0);
+  _accessibilityBannerWidthConstraint.constant = targetWindowWidth;
+  [self updateWrappingLabelMaxWidthsForContentWidth:targetContentWidth];
+
   NSView *contentView = self.window.contentView;
   [contentView layoutSubtreeIfNeeded];
   NSSize stackSize = _rootStack.fittingSize;
   CGFloat titlebarHeight = self.window.frame.size.height - self.window.contentLayoutRect.size.height;
-  NSSize targetFrameSize = NSMakeSize(stackSize.width, stackSize.height + titlebarHeight);
+  NSSize targetFrameSize = NSMakeSize(ceil(MAX(targetWindowWidth, stackSize.width)),
+                                      ceil(stackSize.height + titlebarHeight));
 
   NSRect currentFrame = self.window.frame;
   NSRect targetFrame = NSMakeRect(currentFrame.origin.x,
@@ -644,6 +704,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
                                   targetFrameSize.height);
 
   [self.window setFrame:targetFrame display:YES animate:animated];
+  [contentView layoutSubtreeIfNeeded];
 }
 
 #pragma mark - Card Helper
@@ -668,10 +729,10 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
 
   [card addSubview:stack];
   [NSLayoutConstraint activateConstraints:@[
-    [stack.topAnchor constraintEqualToAnchor:card.topAnchor constant:11.0],
-    [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-12.0],
-    [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14.0],
-    [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14.0],
+    [stack.topAnchor constraintEqualToAnchor:card.topAnchor constant:SpectacleCardVerticalPadding],
+    [stack.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-SpectacleCardVerticalPadding],
+    [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:SpectacleCardHorizontalPadding],
+    [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-SpectacleCardHorizontalPadding],
     [bodyView.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
   ]];
 
@@ -701,19 +762,22 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSStackView *leftColumn = [NSStackView stackViewWithViews:@[halvesCard, quartersCard, historyCard]];
   leftColumn.orientation = NSUserInterfaceLayoutOrientationVertical;
   leftColumn.alignment = NSLayoutAttributeLeading;
-  leftColumn.spacing = 12.0;
+  leftColumn.spacing = SpectacleCardSpacing;
+  leftColumn.translatesAutoresizingMaskIntoConstraints = NO;
   [leftColumn setHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
 
   NSStackView *rightColumn = [NSStackView stackViewWithViews:@[positionSizeCard, thirdsCard, fifthsCard, displaysCard]];
   rightColumn.orientation = NSUserInterfaceLayoutOrientationVertical;
   rightColumn.alignment = NSLayoutAttributeLeading;
-  rightColumn.spacing = 12.0;
+  rightColumn.spacing = SpectacleCardSpacing;
+  rightColumn.translatesAutoresizingMaskIntoConstraints = NO;
   [rightColumn setHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationVertical];
 
-  NSStackView *columns = [NSStackView stackViewWithViews:@[leftColumn, rightColumn]];
-  columns.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-  columns.alignment = NSLayoutAttributeTop;
-  columns.spacing = 14.0;
+  // Use a plain container so columns stay top-aligned without stretching cards in the shorter column.
+  NSView *columns = [NSView new];
+  columns.translatesAutoresizingMaskIntoConstraints = NO;
+  [columns addSubview:leftColumn];
+  [columns addSubview:rightColumn];
 
   [NSLayoutConstraint activateConstraints:@[
     [halvesCard.widthAnchor constraintEqualToAnchor:leftColumn.widthAnchor],
@@ -724,6 +788,16 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
     [thirdsCard.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
     [fifthsCard.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
     [displaysCard.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
+
+    [leftColumn.topAnchor constraintEqualToAnchor:columns.topAnchor],
+    [leftColumn.leadingAnchor constraintEqualToAnchor:columns.leadingAnchor],
+    [leftColumn.bottomAnchor constraintLessThanOrEqualToAnchor:columns.bottomAnchor],
+
+    [rightColumn.topAnchor constraintEqualToAnchor:columns.topAnchor],
+    [rightColumn.trailingAnchor constraintEqualToAnchor:columns.trailingAnchor],
+    [rightColumn.bottomAnchor constraintLessThanOrEqualToAnchor:columns.bottomAnchor],
+
+    [rightColumn.leadingAnchor constraintEqualToAnchor:leftColumn.trailingAnchor constant:SpectacleColumnSpacing],
     [leftColumn.widthAnchor constraintEqualToAnchor:rightColumn.widthAnchor],
   ]];
 
@@ -748,16 +822,18 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSStackView *content = [NSStackView stackViewWithViews:@[columns, footerBar]];
   content.orientation = NSUserInterfaceLayoutOrientationVertical;
   content.alignment = NSLayoutAttributeLeading;
-  content.spacing = 16.0;
+  content.spacing = SpectacleFooterSpacing;
   content.translatesAutoresizingMaskIntoConstraints = NO;
 
   NSView *container = [NSView new];
   [container addSubview:content];
   [NSLayoutConstraint activateConstraints:@[
-    [content.topAnchor constraintEqualToAnchor:container.topAnchor constant:16.0],
-    [content.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-16.0],
-    [content.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:20.0],
-    [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-20.0],
+    [content.widthAnchor constraintEqualToConstant:SpectacleShortcutsContentWidth],
+    [content.topAnchor constraintEqualToAnchor:container.topAnchor],
+    [content.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-SpectacleWindowVerticalMargin],
+    [content.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:SpectacleWindowHorizontalMargin],
+    [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-SpectacleWindowHorizontalMargin],
+    [columns.widthAnchor constraintEqualToAnchor:content.widthAnchor],
     [footerBar.widthAnchor constraintEqualToAnchor:content.widthAnchor],
   ]];
 
@@ -853,6 +929,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   _updateStatusLabel.font = [NSFont systemFontOfSize:11.5];
   _updateStatusLabel.textColor = [NSColor secondaryLabelColor];
   [_updateStatusLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [_updateStatusLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   _updateProgressIndicator = [NSProgressIndicator new];
   _updateProgressIndicator.style = NSProgressIndicatorStyleBar;
@@ -897,6 +974,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSTextField *permissionNoteLabel = [NSTextField wrappingLabelWithString:NSLocalizedString(@"GeneralPermissionsDescription", @"Permissions card description")];
   permissionNoteLabel.font = [NSFont systemFontOfSize:11.5];
   permissionNoteLabel.textColor = [NSColor secondaryLabelColor];
+  permissionNoteLabel.preferredMaxLayoutWidth = SpectacleCompactContentWidth - (SpectacleCardHorizontalPadding * 2.0);
   [permissionNoteLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   _resetPermissionsButton = [NSButton buttonWithTitle:NSLocalizedString(@"ButtonLabelResetPermissions", @"Reset & Re-grant Permissions button")
@@ -942,17 +1020,23 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   descriptionLabel.font = [NSFont systemFontOfSize:11.5];
   descriptionLabel.textColor = [NSColor secondaryLabelColor];
   [descriptionLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [descriptionLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   NSStackView *infoStack = [NSStackView stackViewWithViews:@[appNameLabel, versionLabel, descriptionLabel]];
   infoStack.orientation = NSUserInterfaceLayoutOrientationVertical;
   infoStack.alignment = NSLayoutAttributeLeading;
   infoStack.spacing = 2.0;
+  [infoStack setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [infoStack setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   NSButton *aboutButton = [NSButton buttonWithTitle:NSLocalizedString(@"ButtonLabelAboutSpectacle", @"About Spectacle button")
                                              target:self
                                              action:@selector(showAboutPanel:)];
   [aboutButton setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
   [aboutButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  CGFloat aboutInnerWidth = SpectacleCompactContentWidth - (SpectacleCardHorizontalPadding * 2.0);
+  descriptionLabel.preferredMaxLayoutWidth = MAX(180.0, aboutInnerWidth - 44.0 - 24.0 - aboutButton.fittingSize.width);
 
   NSStackView *aboutRow = [NSStackView stackViewWithViews:@[appIconView, infoStack, aboutButton]];
   aboutRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
@@ -965,17 +1049,17 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSStackView *content = [NSStackView stackViewWithViews:@[startupCard, updatesCard, permissionsCard, aboutCard]];
   content.orientation = NSUserInterfaceLayoutOrientationVertical;
   content.alignment = NSLayoutAttributeLeading;
-  content.spacing = 14.0;
+  content.spacing = SpectacleCardSpacing;
   content.translatesAutoresizingMaskIntoConstraints = NO;
 
   NSView *container = [NSView new];
   [container addSubview:content];
   [NSLayoutConstraint activateConstraints:@[
-    [content.widthAnchor constraintEqualToConstant:460.0],
-    [content.topAnchor constraintEqualToAnchor:container.topAnchor constant:16.0],
-    [content.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-18.0],
-    [content.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:20.0],
-    [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-20.0],
+    [content.widthAnchor constraintEqualToConstant:SpectacleCompactContentWidth],
+    [content.topAnchor constraintEqualToAnchor:container.topAnchor],
+    [content.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-SpectacleWindowVerticalMargin],
+    [content.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:SpectacleWindowHorizontalMargin],
+    [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-SpectacleWindowHorizontalMargin],
     [startupCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
     [updatesCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
     [permissionsCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
@@ -1008,6 +1092,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   }
 
   BOOL showCancel = (updater.state == SpectacleUpdateStateDownloading);
+  BOOL wasCancelHidden = _cancelUpdateButton.hidden;
   _cancelUpdateButton.hidden = !showCancel;
 
   BOOL wasProgressHidden = _updateProgressIndicator.hidden;
@@ -1045,10 +1130,16 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
 
   [self updatePermissionsControls];
 
-  if (wasProgressHidden != _updateProgressIndicator.hidden
-      && self.window.isVisible
-      && [_selectedTabIdentifier isEqualToString:SpectacleSettingsTabGeneralIdentifier]) {
-    [self resizeWindowToFitAnimated:NO];
+  if ([_selectedTabIdentifier isEqualToString:SpectacleSettingsTabGeneralIdentifier]) {
+    [self updateWrappingLabelMaxWidthsForContentWidth:SpectacleCompactContentWidth];
+    if (self.window.isVisible) {
+      BOOL controlsToggled = (wasProgressHidden != _updateProgressIndicator.hidden || wasCancelHidden != _cancelUpdateButton.hidden);
+      CGFloat desiredHeight = ceil(_rootStack.fittingSize.height);
+      CGFloat currentHeight = ceil(self.window.contentLayoutRect.size.height);
+      if (controlsToggled || fabs(desiredHeight - currentHeight) >= 1.0) {
+        [self resizeWindowToFitAnimated:NO];
+      }
+    }
   }
 }
 
@@ -1073,13 +1164,14 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSTextField *descriptionLabel = [NSTextField wrappingLabelWithString:NSLocalizedString(@"DisabledAppsDescription", @"Disabled apps explanation")];
   descriptionLabel.font = [NSFont systemFontOfSize:12.0];
   descriptionLabel.textColor = [NSColor secondaryLabelColor];
-  descriptionLabel.preferredMaxLayoutWidth = 460.0;
+  descriptionLabel.preferredMaxLayoutWidth = SpectacleCompactContentWidth;
 
   _disabledAppsTableView = [NSTableView new];
   _disabledAppsTableView.headerView = nil;
   _disabledAppsTableView.rowHeight = 44.0;
   _disabledAppsTableView.intercellSpacing = NSMakeSize(0, 2.0);
   _disabledAppsTableView.style = NSTableViewStyleInset;
+  _disabledAppsTableView.columnAutoresizingStyle = NSTableViewUniformColumnAutoresizingStyle;
   _disabledAppsTableView.backgroundColor = [NSColor clearColor];
   _disabledAppsTableView.dataSource = self;
   _disabledAppsTableView.delegate = self;
@@ -1127,17 +1219,17 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSStackView *content = [NSStackView stackViewWithViews:@[descriptionLabel, tableCard, buttonBar]];
   content.orientation = NSUserInterfaceLayoutOrientationVertical;
   content.alignment = NSLayoutAttributeLeading;
-  content.spacing = 12.0;
+  content.spacing = SpectacleCardSpacing;
   content.translatesAutoresizingMaskIntoConstraints = NO;
 
   NSView *container = [NSView new];
   [container addSubview:content];
   [NSLayoutConstraint activateConstraints:@[
-    [content.widthAnchor constraintEqualToConstant:460.0],
-    [content.topAnchor constraintEqualToAnchor:container.topAnchor constant:16.0],
-    [content.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-16.0],
-    [content.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:20.0],
-    [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-20.0],
+    [content.widthAnchor constraintEqualToConstant:SpectacleCompactContentWidth],
+    [content.topAnchor constraintEqualToAnchor:container.topAnchor],
+    [content.bottomAnchor constraintEqualToAnchor:container.bottomAnchor constant:-SpectacleWindowVerticalMargin],
+    [content.leadingAnchor constraintEqualToAnchor:container.leadingAnchor constant:SpectacleWindowHorizontalMargin],
+    [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-SpectacleWindowHorizontalMargin],
     [tableCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
     [buttonBar.widthAnchor constraintEqualToAnchor:content.widthAnchor],
   ]];
@@ -1162,7 +1254,10 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
     entry.icon = [workspace iconForFile:appURL.path];
   } else {
     entry.displayName = bundleIdentifier.pathExtension.length > 0 ? bundleIdentifier.pathExtension.capitalizedString : bundleIdentifier;
-    entry.icon = [NSImage imageWithSystemSymbolName:@"app" accessibilityDescription:nil];
+    NSImageSymbolConfiguration *fallbackConfig = [NSImageSymbolConfiguration configurationWithPointSize:20.0 weight:NSFontWeightRegular];
+    entry.icon = [[NSImage imageWithSystemSymbolName:@"app.dashed" accessibilityDescription:nil]
+                  imageWithSymbolConfiguration:fallbackConfig];
+    entry.isFallbackIcon = YES;
   }
   return entry;
 }
@@ -1211,6 +1306,10 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSTableCellView *cell = [NSTableCellView new];
 
   NSImageView *iconView = [NSImageView imageViewWithImage:entry.icon];
+  iconView.imageScaling = NSImageScaleProportionallyDown;
+  if (entry.isFallbackIcon) {
+    iconView.contentTintColor = [NSColor secondaryLabelColor];
+  }
   iconView.translatesAutoresizingMaskIntoConstraints = NO;
   [iconView.widthAnchor constraintEqualToConstant:26.0].active = YES;
   [iconView.heightAnchor constraintEqualToConstant:26.0].active = YES;
@@ -1259,8 +1358,8 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
 
   [cell addSubview:rowStack];
   [NSLayoutConstraint activateConstraints:@[
-    [rowStack.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:6.0],
-    [rowStack.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor constant:-8.0],
+    [rowStack.leadingAnchor constraintEqualToAnchor:cell.leadingAnchor constant:4.0],
+    [rowStack.trailingAnchor constraintEqualToAnchor:cell.trailingAnchor constant:-4.0],
     [rowStack.centerYAnchor constraintEqualToAnchor:cell.centerYAnchor],
   ]];
 

@@ -2,20 +2,30 @@
 
 #import <ApplicationServices/ApplicationServices.h>
 #import <CommonCrypto/CommonDigest.h>
+#import <Security/Security.h>
 
 NSString * const SpectacleAccessibilitySettingsURLString = @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 NSString * const SpectacleLastAuthorizedAccessibilityBuildDefaultsKey = @"LastAuthorizedAccessibilityBuild";
 NSString * const SpectacleLastAccessibilityResetAttemptBuildDefaultsKey = @"LastAccessibilityResetAttemptBuild";
+NSString * const SpectaclePendingPostUpdateAccessibilityGrantDefaultsKey = @"PendingPostUpdateAccessibilityGrant";
 NSString * const SpectaclePermissionsDidChangeNotification = @"SpectaclePermissionsDidChangeNotification";
 
 static NSString * const SpectacleDefaultBundleIdentifier = @"com.divisiblebyzero.Spectacle";
 static NSString * const SpectacleDefaultAppPath = @"/Applications/Spectacle.app";
 static NSString * const SpectaclePermissionsErrorDomain = @"com.divisiblebyzero.Spectacle.Permissions";
 static const NSUInteger SpectacleHashChunkSize = 65536;
+static const NSTimeInterval SpectacleTrustPollInterval = 1.5;
 
 @implementation SpectaclePermissionsManager
 {
   NSString *_cachedBuildMarker;
+  NSTimer *_trustPollTimer;
+  dispatch_block_t _trustGrantedHandler;
+}
+
+- (void)dealloc
+{
+  [_trustPollTimer invalidate];
 }
 
 + (instancetype)sharedManager
@@ -43,6 +53,37 @@ static const NSUInteger SpectacleHashChunkSize = 65536;
 + (BOOL)isSandboxed
 {
   return NSProcessInfo.processInfo.environment[@"APP_SANDBOX_CONTAINER_ID"] != nil;
+}
+
++ (BOOL)isAdHocSigned
+{
+  SecCodeRef selfCode = NULL;
+  if (SecCodeCopySelf(kSecCSDefaultFlags, &selfCode) != errSecSuccess || selfCode == NULL) {
+    return YES;
+  }
+
+  CFDictionaryRef infoRef = NULL;
+  OSStatus status = SecCodeCopySigningInformation(selfCode, kSecCSSigningInformation, &infoRef);
+  CFRelease(selfCode);
+  if (status != errSecSuccess || infoRef == NULL) {
+    return YES;
+  }
+
+  NSDictionary *info = CFBridgingRelease(infoRef);
+  NSNumber *flagsNumber = info[(__bridge NSString *)kSecCodeInfoFlags];
+  uint32_t flags = flagsNumber.unsignedIntValue;
+  if ((flags & kSecCodeSignatureAdhoc) != 0) {
+    return YES;
+  }
+
+  NSString *teamID = info[(__bridge NSString *)kSecCodeInfoTeamIdentifier];
+  return (teamID.length == 0);
+}
+
++ (NSArray<NSString *> *)automaticPostUpdateTCCServices
+{
+  // Developer ID builds keep a stable code requirement across updates and do not need automatic TCC resets.
+  return [self isAdHocSigned] ? [self managedTCCServices] : @[];
 }
 
 + (NSString *)doubleQuotedShellArgument:(NSString *)value
@@ -214,6 +255,76 @@ static const NSUInteger SpectacleHashChunkSize = 65536;
   [[NSNotificationCenter defaultCenter] postNotificationName:SpectaclePermissionsDidChangeNotification object:self];
 }
 
+- (void)setPendingPostUpdateAccessibilityGrant:(BOOL)pending userDefaults:(NSUserDefaults *)userDefaults
+{
+  if (pending) {
+    [userDefaults setBool:YES forKey:SpectaclePendingPostUpdateAccessibilityGrantDefaultsKey];
+  } else {
+    [userDefaults removeObjectForKey:SpectaclePendingPostUpdateAccessibilityGrantDefaultsKey];
+  }
+}
+
+- (void)setPendingPostUpdateAccessibilityGrant:(BOOL)pending
+{
+  [self setPendingPostUpdateAccessibilityGrant:pending userDefaults:NSUserDefaults.standardUserDefaults];
+}
+
+- (BOOL)consumePendingPostUpdateAccessibilityGrantFromUserDefaults:(NSUserDefaults *)userDefaults
+{
+  BOOL pending = [userDefaults boolForKey:SpectaclePendingPostUpdateAccessibilityGrantDefaultsKey];
+  if (pending) {
+    [userDefaults removeObjectForKey:SpectaclePendingPostUpdateAccessibilityGrantDefaultsKey];
+  }
+  return pending;
+}
+
+- (BOOL)consumePendingPostUpdateAccessibilityGrant
+{
+  return [self consumePendingPostUpdateAccessibilityGrantFromUserDefaults:NSUserDefaults.standardUserDefaults];
+}
+
+- (void)startMonitoringAccessibilityTrustWithGrantedHandler:(dispatch_block_t)handler
+{
+  _trustGrantedHandler = [handler copy];
+  if (self.isAccessibilityTrusted) {
+    [self handleAccessibilityTrustGranted];
+    return;
+  }
+  if (_trustPollTimer) {
+    return;
+  }
+  _trustPollTimer = [NSTimer scheduledTimerWithTimeInterval:SpectacleTrustPollInterval
+                                                     target:self
+                                                   selector:@selector(trustPollTimerFired:)
+                                                   userInfo:nil
+                                                    repeats:YES];
+  _trustPollTimer.tolerance = 0.5;
+}
+
+- (void)stopMonitoringAccessibilityTrust
+{
+  [_trustPollTimer invalidate];
+  _trustPollTimer = nil;
+}
+
+- (void)trustPollTimerFired:(NSTimer *)timer
+{
+  if (self.isAccessibilityTrusted) {
+    [self handleAccessibilityTrustGranted];
+  }
+}
+
+- (void)handleAccessibilityTrustGranted
+{
+  [self stopMonitoringAccessibilityTrust];
+  [self evaluateAndRecordCurrentAccessibilityState];
+  [self setPendingPostUpdateAccessibilityGrant:NO];
+  [[NSNotificationCenter defaultCenter] postNotificationName:SpectaclePermissionsDidChangeNotification object:self];
+  if (_trustGrantedHandler) {
+    _trustGrantedHandler();
+  }
+}
+
 - (BOOL)resetAccessibilityPermissionWithError:(NSError * _Nullable * _Nullable)error
 {
   // Update the build marker immediately so Spectacle never enters a reset loop on future launches.
@@ -340,6 +451,7 @@ static const NSUInteger SpectacleHashChunkSize = 65536;
   if ([self resetAccessibilityPermissionWithError:&error]) {
     [self promptSystemAccessibilityDialog];
     [self openAccessibilitySettings];
+    [self startMonitoringAccessibilityTrustWithGrantedHandler:_trustGrantedHandler];
     return;
   }
 

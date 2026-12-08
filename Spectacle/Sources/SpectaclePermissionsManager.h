@@ -5,6 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 extern NSString * const SpectacleAccessibilitySettingsURLString;
 extern NSString * const SpectacleLastAuthorizedAccessibilityBuildDefaultsKey;
 extern NSString * const SpectacleLastAccessibilityResetAttemptBuildDefaultsKey;
+extern NSString * const SpectaclePendingPostUpdateAccessibilityGrantDefaultsKey;
 extern NSString * const SpectaclePermissionsDidChangeNotification;
 
 @interface SpectaclePermissionsManager : NSObject
@@ -14,6 +15,8 @@ extern NSString * const SpectaclePermissionsDidChangeNotification;
 + (NSArray<NSString *> *)managedTCCServices;
 + (NSString *)bundleIdentifier;
 + (BOOL)isSandboxed;
++ (BOOL)isAdHocSigned;
++ (NSArray<NSString *> *)automaticPostUpdateTCCServices;
 
 + (NSString *)manualResetCommandForBundleIdentifier:(NSString *)bundleIdentifier;
 + (NSString *)gatekeeperQuarantineCommandForAppPath:(nullable NSString *)appPath;
@@ -38,6 +41,14 @@ extern NSString * const SpectaclePermissionsDidChangeNotification;
 - (BOOL)evaluateAndRecordCurrentAccessibilityState;
 - (void)markResetAttemptedForCurrentBuild;
 - (void)markResetAttemptedForMarker:(NSString *)marker userDefaults:(NSUserDefaults *)userDefaults;
+
+- (void)setPendingPostUpdateAccessibilityGrant:(BOOL)pending;
+- (void)setPendingPostUpdateAccessibilityGrant:(BOOL)pending userDefaults:(NSUserDefaults *)userDefaults;
+- (BOOL)consumePendingPostUpdateAccessibilityGrant;
+- (BOOL)consumePendingPostUpdateAccessibilityGrantFromUserDefaults:(NSUserDefaults *)userDefaults;
+
+- (void)startMonitoringAccessibilityTrustWithGrantedHandler:(nullable dispatch_block_t)handler;
+- (void)stopMonitoringAccessibilityTrust;
 
 - (BOOL)resetAccessibilityPermissionWithError:(NSError * _Nullable * _Nullable)error;
 - (void)openAccessibilitySettings;

@@ -627,16 +627,80 @@
   }
 }
 
-- (void)testOnBeforeQuitCallbackRegistration
+- (void)testOnBeforeQuitAndDownloadStartCallbackRegistration
 {
   SpectacleUpdateController *controller = [SpectacleUpdateController new];
   __block BOOL flushed = NO;
+  __block BOOL started = NO;
   controller.onBeforeQuit = ^{
     flushed = YES;
   };
+  controller.onDownloadDidStart = ^{
+    started = YES;
+  };
   XCTAssertNotNil(controller.onBeforeQuit);
+  XCTAssertNotNil(controller.onDownloadDidStart);
   controller.onBeforeQuit();
+  controller.onDownloadDidStart();
   XCTAssertTrue(flushed);
+  XCTAssertTrue(started);
+}
+
+- (void)testRejectsNonHTTPSAssetURLs
+{
+  SpectacleGitHubAsset *httpZip = [[SpectacleGitHubAsset alloc] initWithName:@"Spectacle-1.7.0-macOS-arm64.zip"
+                                                                 downloadURL:[NSURL URLWithString:@"http://example.com/app.zip"]
+                                                                        size:100];
+  SpectacleGitHubAsset *fileDmg = [[SpectacleGitHubAsset alloc] initWithName:@"Spectacle-1.7.0-macOS-arm64.dmg"
+                                                                 downloadURL:[NSURL URLWithString:@"file:///tmp/app.dmg"]
+                                                                        size:100];
+  SpectacleGitHubAsset *httpSums = [[SpectacleGitHubAsset alloc] initWithName:@"SHA256SUMS.txt"
+                                                                  downloadURL:[NSURL URLWithString:@"http://example.com/SHA256SUMS.txt"]
+                                                                         size:64];
+  SpectacleGitHubAsset *httpsZip = [self assetNamed:@"Spectacle-1.7.0-macOS-arm64.zip"];
+
+  SpectacleSelectedMacAssets *rejected = [SpectacleUpdateController selectMacAssetsFromAssets:@[httpZip, fileDmg, httpSums]];
+  XCTAssertNil(rejected.zipAsset);
+  XCTAssertNil(rejected.dmgAsset);
+  XCTAssertNil(rejected.checksumAsset);
+
+  SpectacleSelectedMacAssets *mixed = [SpectacleUpdateController selectMacAssetsFromAssets:@[httpZip, httpsZip]];
+  XCTAssertEqualObjects(mixed.zipAsset.downloadURL.scheme, @"https");
+}
+
+- (void)testPendingPostUpdateAccessibilityGrantIsOneShot
+{
+  NSString *suiteName = [NSString stringWithFormat:@"com.divisiblebyzero.Spectacle.Pending.%@", [NSUUID UUID].UUIDString];
+  NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:suiteName];
+  SpectaclePermissionsManager *manager = [SpectaclePermissionsManager new];
+  @try {
+    XCTAssertFalse([manager consumePendingPostUpdateAccessibilityGrantFromUserDefaults:defaults]);
+    [manager setPendingPostUpdateAccessibilityGrant:YES userDefaults:defaults];
+    XCTAssertTrue([manager consumePendingPostUpdateAccessibilityGrantFromUserDefaults:defaults]);
+    XCTAssertFalse([manager consumePendingPostUpdateAccessibilityGrantFromUserDefaults:defaults]);
+  } @finally {
+    [defaults removePersistentDomainForName:suiteName];
+  }
+}
+
+- (void)testAutomaticPostUpdateTCCServicesMatchesSigningMode
+{
+  NSArray<NSString *> *expected = [SpectaclePermissionsManager isAdHocSigned] ? @[@"Accessibility"] : @[];
+  XCTAssertEqualObjects([SpectaclePermissionsManager automaticPostUpdateTCCServices], expected);
+}
+
+- (void)testRollbackScriptsCleanPartialDestinationBeforeRestore
+{
+  NSString *writable = [SpectacleUpdateController buildWritableSwapScriptForPID:123 tccServices:@[@"Accessibility"]];
+  XCTAssertTrue([writable containsString:@"rm -rf \"$APP\"\n  mv \"$BACKUP\" \"$APP\""]);
+
+  NSString *priv = [SpectacleUpdateController buildPrivilegedSwapCommandForAppPath:@"/Applications/Spectacle.app"
+                                                                        backupPath:@"/Applications/Spectacle.app.backup.1"
+                                                                     stagedAppPath:@"/tmp/stage/Spectacle.app"
+                                                                      stageDirPath:@"/tmp/stage"
+                                                                           zipPath:@"/tmp/app.zip"
+                                                                      tempRootPath:nil];
+  XCTAssertTrue([priv containsString:@"(rm -rf '/Applications/Spectacle.app'; mv '/Applications/Spectacle.app.backup.1' '/Applications/Spectacle.app'; exit 1)"]);
 }
 
 @end
