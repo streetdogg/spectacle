@@ -47,6 +47,16 @@
                ReferencedContainer = "container:Spectacle.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "B1B2C3D400000020001E7BD7"
+               BuildableName = "SpectacleTests.xctest"
+               BlueprintName = "SpectacleTests"
+               ReferencedContainer = "container:Spectacle.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

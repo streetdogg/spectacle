@@ -6,15 +6,44 @@ Easily organize windows without using a mouse.
 
 ## Apple Silicon Build (macOS 13+)
 
-This fork is modernized to build and run natively on Apple Silicon (`arm64`, macOS 13.0+). Prebuilt `.dmg` and `.zip` binaries are published on the GitHub **Releases** page.
+This fork is modernized to build and run natively on Apple Silicon (`arm64`, macOS 13.0+). Prebuilt `.dmg` and `.zip` binaries along with unified `SHA256SUMS.txt` checksums are published on the [GitHub Releases](https://github.com/streetdogg/spectacle/releases) page.
 
-Because releases are ad-hoc signed (not notarized with a paid Apple Developer ID), macOS Gatekeeper may warn on first launch. After copying `Spectacle.app` to `/Applications`, either:
+### Quick Install / Upgrade
 
-```bash
-xattr -dr com.apple.quarantine /Applications/Spectacle.app
+```sh
+(
+  set -euo pipefail
+  TMP="$(mktemp -d)"
+  trap 'rm -rf "$TMP"' EXIT
+  URL="$(curl -fsSL https://api.github.com/repos/streetdogg/spectacle/releases/latest \
+    | sed -nE 's/.*"browser_download_url": "([^"]*(-macOS)?-arm64\.zip)".*/\1/p' | head -n 1)"
+  test -n "$URL"
+  curl -fL "$URL" -o "$TMP/app.zip"
+  ditto -xk "$TMP/app.zip" "$TMP"
+  rm -rf "/Applications/Spectacle.app"
+  mv "$TMP/Spectacle.app" "/Applications/Spectacle.app"
+  xattr -dr com.apple.quarantine "/Applications/Spectacle.app"
+  chmod -R a+rX "/Applications/Spectacle.app"
+  tccutil reset Accessibility "com.divisiblebyzero.Spectacle" || true
+  echo "Installed Spectacle to /Applications/Spectacle.app"
+)
 ```
 
-or allow it in **System Settings → Privacy & Security** (**Open Anyway**). When upgrading between ad-hoc builds, remove and re-add Spectacle in **System Settings → Privacy & Security → Accessibility**, then relaunch.
+### Manual Install & Gatekeeper
+
+Because releases are ad-hoc signed (not notarized with a paid Apple Developer ID), macOS Gatekeeper may warn on first launch. After downloading the `.dmg` or `.zip` and copying `Spectacle.app` to `/Applications`, run:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Spectacle.app"
+```
+
+(Or allow it in **System Settings → Privacy & Security → Open Anyway**.)
+
+### In-App Self-Updating & Accessibility Permissions
+
+Spectacle checks GitHub Releases automatically (or via **Check for Updates…** in the menu bar / **Settings → General**), streams downloads with incremental SHA-256 verification against `SHA256SUMS.txt`, unpacks with `ditto`, performs an atomic backup-and-swap (prompting for administrator privileges only if the install folder is not writable), clears Gatekeeper quarantine, restores executable permissions, and resets only Spectacle's `Accessibility` entry (`com.divisiblebyzero.Spectacle`) before relaunching.
+
+If you upgrade manually between ad-hoc builds and macOS keeps a stale checked toggle in **System Settings → Privacy & Security → Accessibility**, click **Reset & Re-grant Permissions…** in **Settings → General** (or run `tccutil reset Accessibility "com.divisiblebyzero.Spectacle"`), then re-enable Spectacle.
 
 ## Important Note
 

@@ -3,6 +3,7 @@
 #import "SpectacleAccessibilityElement.h"
 #import "SpectacleDefaultShortcutHelpers.h"
 #import "SpectacleMigratingShortcutStorage.h"
+#import "SpectaclePermissionsManager.h"
 #import "SpectaclePreferencesController.h"
 #import "SpectacleScreenDetector.h"
 #import "SpectacleShortcutJSONStorage.h"
@@ -16,6 +17,7 @@
 @implementation SpectacleAppDelegate
 {
   NSStatusItem *_statusItem;
+  NSMenuItem *_checkForUpdatesMenuItem;
   NSMenuItem *_disableShortcutsForAnHourMenuItem;
   NSMenuItem *_disableShortcutsForApplicationMenuItem;
   id<SpectacleShortcutStorage> _shortcutStorage;
@@ -67,11 +69,18 @@
   [self manageShortcuts];
   [self disableShortcutsIfFrontmostApplicationIsBlacklistedOrDisabled];
 
-  if (!AXIsProcessTrustedWithOptions(NULL)) {
-    [self displayAccessibilityPrompt];
+  SpectaclePermissionsManager *permissionsManager = [SpectaclePermissionsManager sharedManager];
+  BOOL shouldOfferPostUpdateReset = [permissionsManager evaluateAndRecordCurrentAccessibilityState];
+  if (!permissionsManager.isAccessibilityTrusted) {
+    [self displayAccessibilityPromptOfferingPostUpdateReset:shouldOfferPostUpdateReset];
   }
 
-  [[SpectacleUpdateController sharedController] startAutomaticUpdateChecksIfEnabled];
+  __weak typeof(self) weakSelf = self;
+  SpectacleUpdateController *updateController = [SpectacleUpdateController sharedController];
+  updateController.onBeforeQuit = ^{
+    [weakSelf flushPendingStateSynchronously];
+  };
+  [updateController startAutomaticUpdateChecksIfEnabled];
 }
 
 - (void)dealloc
@@ -114,11 +123,11 @@
   aboutItem.target = self;
   [menu addItem:aboutItem];
 
-  NSMenuItem *checkUpdatesItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"MenuItemTitleCheckForUpdates", @"Check for Updates menu item")
-                                                            action:@selector(checkForUpdates:)
-                                                     keyEquivalent:@""];
-  checkUpdatesItem.target = self;
-  [menu addItem:checkUpdatesItem];
+  _checkForUpdatesMenuItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"MenuItemTitleCheckForUpdates", @"Check for Updates menu item")
+                                                        action:@selector(checkForUpdates:)
+                                                 keyEquivalent:@""];
+  _checkForUpdatesMenuItem.target = self;
+  [menu addItem:_checkForUpdatesMenuItem];
 
   [menu addItem:[NSMenuItem separatorItem]];
 
@@ -161,6 +170,18 @@
 
 - (void)menuWillOpen:(NSMenu *)menu
 {
+  SpectacleUpdateController *updater = [SpectacleUpdateController sharedController];
+  if (updater.state == SpectacleUpdateStateAvailable && updater.availableRelease) {
+    _checkForUpdatesMenuItem.title = [NSString stringWithFormat:NSLocalizedString(@"MenuItemTitleUpdateAvailableFormat", @"Update available menu item"),
+                                      updater.availableRelease.version];
+  } else if (updater.state == SpectacleUpdateStateReadyToInstallDMG) {
+    _checkForUpdatesMenuItem.title = NSLocalizedString(@"MenuItemTitleOpenDownloadedUpdate", @"Open downloaded update menu item");
+  } else if (updater.isBusy && updater.statusMessage.length > 0) {
+    _checkForUpdatesMenuItem.title = updater.statusMessage;
+  } else {
+    _checkForUpdatesMenuItem.title = NSLocalizedString(@"MenuItemTitleCheckForUpdates", @"Check for Updates menu item");
+  }
+
   _disableShortcutsForAnHourMenuItem.state = _shortcutsAreDisabledForAnHour
     ? NSControlStateValueOn
     : NSControlStateValueOff;
@@ -309,9 +330,31 @@
   [NSApp orderFrontStandardAboutPanel:sender];
 }
 
+- (BOOL)validateMenuItem:(NSMenuItem *)menuItem
+{
+  if (menuItem.action == @selector(checkForUpdates:)) {
+    return ![SpectacleUpdateController sharedController].isBusy;
+  }
+  return YES;
+}
+
+- (void)flushPendingStateSynchronously
+{
+  if (_disabledApplications) {
+    [NSUserDefaults.standardUserDefaults setObject:_disabledApplications.allObjects forKey:@"DisabledApplications"];
+  }
+  [NSUserDefaults.standardUserDefaults synchronize];
+  CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+}
+
 - (IBAction)checkForUpdates:(id)sender
 {
-  [[SpectacleUpdateController sharedController] checkForUpdatesInitiatedByUser:YES];
+  SpectacleUpdateController *updater = [SpectacleUpdateController sharedController];
+  if (updater.state == SpectacleUpdateStateAvailable || updater.state == SpectacleUpdateStateReadyToInstallDMG) {
+    [updater presentAvailableUpdateAlertIfPossible];
+  } else {
+    [updater checkForUpdatesInitiatedByUser:YES];
+  }
 }
 
 - (IBAction)showPreferencesWindow:(id)sender
@@ -329,23 +372,70 @@
 
 #pragma mark - Accessibility
 
-- (void)displayAccessibilityPrompt
+- (void)displayAccessibilityPromptOfferingPostUpdateReset:(BOOL)offerPostUpdateReset
 {
   [self activateApplication];
+  SpectaclePermissionsManager *permissionsManager = [SpectaclePermissionsManager sharedManager];
+  BOOL isSandboxed = [SpectaclePermissionsManager isSandboxed];
+
   NSAlert *alert = [NSAlert new];
   alert.alertStyle = NSAlertStyleWarning;
-  alert.messageText = @"Spectacle requires Accessibility access";
-  alert.informativeText = @"Spectacle needs permission to control your computer through Accessibility. In System Settings open Privacy & Security → Accessibility (search for \"Accessibility\" if you don't see it), enable Spectacle, then relaunch.";
-  [alert addButtonWithTitle:@"Open System Settings"];
-  [alert addButtonWithTitle:@"Quit"];
+
+  if (offerPostUpdateReset) {
+    alert.messageText = NSLocalizedString(@"AccessibilityPromptPostUpdateTitle", @"Post-update accessibility alert title");
+    if (isSandboxed) {
+      NSString *command = [SpectaclePermissionsManager manualResetCommandForBundleIdentifier:[SpectaclePermissionsManager bundleIdentifier]];
+      alert.informativeText = [NSString stringWithFormat:NSLocalizedString(@"AccessibilityPromptPostUpdateSandboxedBodyFormat", @"Post-update sandboxed accessibility alert body"), command];
+      [alert addButtonWithTitle:NSLocalizedString(@"PermissionsButtonCopyCommand", @"Copy Command button")];
+      [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")];
+      [alert addButtonWithTitle:NSLocalizedString(@"UpdateButtonLater", @"Later button")];
+
+      NSModalResponse response = [alert runModal];
+      [permissionsManager markResetAttemptedForCurrentBuild];
+      if (response == NSAlertFirstButtonReturn) {
+        [permissionsManager copyCommandToPasteboard:command];
+      } else if (response == NSAlertSecondButtonReturn) {
+        [permissionsManager openAccessibilitySettings];
+      }
+      return;
+    }
+
+    alert.informativeText = NSLocalizedString(@"AccessibilityPromptPostUpdateBody", @"Post-update accessibility alert body");
+    [alert addButtonWithTitle:NSLocalizedString(@"PermissionsButtonResetAndOpenSettings", @"Reset & Open Settings button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")];
+    [alert addButtonWithTitle:NSLocalizedString(@"UpdateButtonLater", @"Later button")];
+
+    NSModalResponse response = [alert runModal];
+    if (response == NSAlertFirstButtonReturn) {
+      [permissionsManager resetAndOpenAccessibilitySettingsFromWindow:nil confirmIfTrusted:NO];
+    } else {
+      [permissionsManager markResetAttemptedForCurrentBuild];
+      if (response == NSAlertSecondButtonReturn) {
+        [permissionsManager openAccessibilitySettings];
+      }
+    }
+    return;
+  }
+
+  alert.messageText = NSLocalizedString(@"AccessibilityPromptTitle", @"Accessibility alert title");
+  alert.informativeText = NSLocalizedString(@"AccessibilityPromptBody", @"Accessibility alert body");
+  [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")];
+  [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityBannerResetButton", @"Reset & Re-grant button")];
+  [alert addButtonWithTitle:NSLocalizedString(@"AccessibilityPromptQuitButton", @"Quit button")];
 
   NSModalResponse response = [alert runModal];
   if (response == NSAlertFirstButtonReturn) {
-    NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"];
-    [[NSWorkspace sharedWorkspace] openURL:url];
+    [permissionsManager openAccessibilitySettings];
+  } else if (response == NSAlertSecondButtonReturn) {
+    [permissionsManager resetAndOpenAccessibilitySettingsFromWindow:nil confirmIfTrusted:NO];
   } else {
     [NSApp terminate:nil];
   }
+}
+
+- (void)recordAccessibilityStateIfAuthorized
+{
+  [[SpectaclePermissionsManager sharedManager] evaluateAndRecordCurrentAccessibilityState];
 }
 
 #pragma mark - Workspace notifications
@@ -375,6 +465,10 @@
   [[NSNotificationCenter defaultCenter] addObserver:self
                                            selector:@selector(disabledApplicationsDidChange:)
                                                name:@"SpectacleDisabledApplicationsDidChangeNotification"
+                                             object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(recordAccessibilityStateIfAuthorized)
+                                               name:NSApplicationDidBecomeActiveNotification
                                              object:nil];
   [self observeWorkspaceNotifications];
 }

@@ -9,6 +9,11 @@
 /* Begin PBXBuildFile section */
 		07838603148BD517001E7BD7 /* SpectaclePreferencesController.m in Sources */ = {isa = PBXBuildFile; fileRef = 07838602148BD517001E7BD7 /* SpectaclePreferencesController.m */; };
 		A1B2C3D4148BD517001E7BD7 /* SpectacleUpdateController.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D3148BD517001E7BD7 /* SpectacleUpdateController.m */; };
+		B1B2C3D400000001001E7BD7 /* SpectaclePermissionsManager.m in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D400000003001E7BD7 /* SpectaclePermissionsManager.m */; };
+		B1B2C3D400000010001E7BD7 /* SpectacleUpdateAndPermissionsTests.m in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D400000011001E7BD7 /* SpectacleUpdateAndPermissionsTests.m */; };
+		B1B2C3D400000012001E7BD7 /* SpectacleUpdateController.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D3148BD517001E7BD7 /* SpectacleUpdateController.m */; };
+		B1B2C3D400000013001E7BD7 /* SpectaclePermissionsManager.m in Sources */ = {isa = PBXBuildFile; fileRef = B1B2C3D400000003001E7BD7 /* SpectaclePermissionsManager.m */; };
+		B1B2C3D400000014001E7BD7 /* SpectacleUtilities.m in Sources */ = {isa = PBXBuildFile; fileRef = 07BB542C1186662F0045663F /* SpectacleUtilities.m */; };
 		2D0759A71C71746500A17E80 /* SpectacleWindowPositionCalculationRegistry.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D0759A61C71746500A17E80 /* SpectacleWindowPositionCalculationRegistry.m */; };
 		2D1AE52515D715F400EAC5BD /* SpectacleRegisteredShortcutValidator.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D1AE52415D715F400EAC5BD /* SpectacleRegisteredShortcutValidator.m */; };
 		2D20F0181CD18ED7003DDA5B /* SpectacleBottomHalfWindowCalculationSpec.m in Sources */ = {isa = PBXBuildFile; fileRef = 2D20F0081CD18ED7003DDA5B /* SpectacleBottomHalfWindowCalculationSpec.m */; };
@@ -117,6 +122,11 @@
 		07838602148BD517001E7BD7 /* SpectaclePreferencesController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectaclePreferencesController.m; path = Spectacle/Sources/SpectaclePreferencesController.m; sourceTree = "<group>"; };
 		A1B2C3D2148BD517001E7BD7 /* SpectacleUpdateController.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SpectacleUpdateController.h; path = Spectacle/Sources/SpectacleUpdateController.h; sourceTree = "<group>"; };
 		A1B2C3D3148BD517001E7BD7 /* SpectacleUpdateController.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectacleUpdateController.m; path = Spectacle/Sources/SpectacleUpdateController.m; sourceTree = "<group>"; };
+		B1B2C3D400000002001E7BD7 /* SpectaclePermissionsManager.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SpectaclePermissionsManager.h; path = Spectacle/Sources/SpectaclePermissionsManager.h; sourceTree = "<group>"; };
+		B1B2C3D400000003001E7BD7 /* SpectaclePermissionsManager.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectaclePermissionsManager.m; path = Spectacle/Sources/SpectaclePermissionsManager.m; sourceTree = "<group>"; };
+		B1B2C3D400000011001E7BD7 /* SpectacleUpdateAndPermissionsTests.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = SpectacleUpdateAndPermissionsTests.m; sourceTree = "<group>"; };
+		B1B2C3D400000015001E7BD7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B1B2C3D400000016001E7BD7 /* SpectacleTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpectacleTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		079CDA0D1221BAFF0099612C /* SpectacleHistoryItem.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = SpectacleHistoryItem.h; path = Spectacle/Sources/SpectacleHistoryItem.h; sourceTree = "<group>"; };
 		079CDA0E1221BAFF0099612C /* SpectacleHistoryItem.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SpectacleHistoryItem.m; path = Spectacle/Sources/SpectacleHistoryItem.m; sourceTree = "<group>"; };
 		07BB542B1186662F0045663F /* SpectacleUtilities.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; lineEnding = 0; name = SpectacleUtilities.h; path = Spectacle/Sources/SpectacleUtilities.h; sourceTree = "<group>"; xcLanguageSpecificationIdentifier = xcode.lang.objcpp; };
@@ -259,6 +269,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1B2C3D400000021001E7BD7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -267,6 +284,8 @@
 			children = (
 				2DC8A0151B85097900ABEBD5 /* SpectacleLoginItemHelper.h */,
 				2DC8A0161B85097900ABEBD5 /* SpectacleLoginItemHelper.m */,
+				B1B2C3D400000002001E7BD7 /* SpectaclePermissionsManager.h */,
+				B1B2C3D400000003001E7BD7 /* SpectaclePermissionsManager.m */,
 				07838601148BD517001E7BD7 /* SpectaclePreferencesController.h */,
 				07838602148BD517001E7BD7 /* SpectaclePreferencesController.m */,
 				A1B2C3D2148BD517001E7BD7 /* SpectacleUpdateController.h */,
@@ -298,6 +317,7 @@
 				A1B2C3D42C00000100000001 /* LICENSE.md */,
 				2D89B5731B8133E900F9FC1C /* Spectacle */,
 				2DA5B7C719F8BA79007EDE8E /* SpectacleSpecs */,
+				B1B2C3D400000017001E7BD7 /* SpectacleTests */,
 				19C28FB8FE9D52D311CA2CBB /* Products */,
 			);
 			name = Spectacle;
@@ -344,6 +364,7 @@
 			children = (
 				2D1E1AB0147E06AD0021D73D /* Spectacle.app */,
 				2DA5B7C619F8BA79007EDE8E /* SpectacleSpecs.xctest */,
+				B1B2C3D400000016001E7BD7 /* SpectacleTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -560,6 +581,15 @@
 			name = "Supporting Files";
 			sourceTree = "<group>";
 		};
+		B1B2C3D400000017001E7BD7 /* SpectacleTests */ = {
+			isa = PBXGroup;
+			children = (
+				B1B2C3D400000011001E7BD7 /* SpectacleUpdateAndPermissionsTests.m */,
+				B1B2C3D400000015001E7BD7 /* Info.plist */,
+			);
+			path = SpectacleTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -600,6 +630,23 @@
 			productReference = 2DA5B7C619F8BA79007EDE8E /* SpectacleSpecs.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		B1B2C3D400000020001E7BD7 /* SpectacleTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1B2C3D400000026001E7BD7 /* Build configuration list for PBXNativeTarget "SpectacleTests" */;
+			buildPhases = (
+				B1B2C3D400000023001E7BD7 /* Sources */,
+				B1B2C3D400000021001E7BD7 /* Frameworks */,
+				B1B2C3D400000022001E7BD7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SpectacleTests;
+			productName = SpectacleTests;
+			productReference = B1B2C3D400000016001E7BD7 /* SpectacleTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -633,6 +680,7 @@
 			targets = (
 				2D1E1AAF147E06AD0021D73D /* Spectacle */,
 				2DA5B7C519F8BA79007EDE8E /* SpectacleSpecs */,
+				B1B2C3D400000020001E7BD7 /* SpectacleTests */,
 			);
 		};
 /* End PBXProject section */
@@ -654,6 +702,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		2DA5B7C419F8BA79007EDE8E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1B2C3D400000022001E7BD7 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -695,6 +750,7 @@
 				2D8E2C641C7AAD5A0074129C /* SpectacleJavaScriptEnvironment.m in Sources */,
 				2DC8A0171B85097900ABEBD5 /* SpectacleLoginItemHelper.m in Sources */,
 				2D5A83091CDB020A00EBE80A /* SpectacleMigratingShortcutStorage.m in Sources */,
+				B1B2C3D400000001001E7BD7 /* SpectaclePermissionsManager.m in Sources */,
 				07838603148BD517001E7BD7 /* SpectaclePreferencesController.m in Sources */,
 				A1B2C3D4148BD517001E7BD7 /* SpectacleUpdateController.m in Sources */,
 				2DAC59F01BB238D900C660ED /* SpectacleQuantizedWindowMover.m in Sources */,
@@ -746,6 +802,17 @@
 				2D20F0261CD18ED7003DDA5B /* SpectacleUpperLeftWindowCalculationSpec.m in Sources */,
 				2D20F0271CD18ED7003DDA5B /* SpectacleUpperRightWindowCalculationSpec.m in Sources */,
 				2D20F0291CD1969D003DDA5B /* SpectacleWindowPositionManagerSpec.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1B2C3D400000023001E7BD7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1B2C3D400000010001E7BD7 /* SpectacleUpdateAndPermissionsTests.m in Sources */,
+				B1B2C3D400000012001E7BD7 /* SpectacleUpdateController.m in Sources */,
+				B1B2C3D400000013001E7BD7 /* SpectaclePermissionsManager.m in Sources */,
+				B1B2C3D400000014001E7BD7 /* SpectacleUtilities.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -964,6 +1031,42 @@
 			};
 			name = Release;
 		};
+		B1B2C3D400000024001E7BD7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(DEVELOPER_FRAMEWORKS_DIR)",
+					"$(inherited)",
+				);
+				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/Spectacle/Sources";
+				INFOPLIST_FILE = SpectacleTests/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.divisiblebyzero.SpectacleTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		B1B2C3D400000025001E7BD7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(DEVELOPER_FRAMEWORKS_DIR)",
+					"$(inherited)",
+				);
+				HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/Spectacle/Sources";
+				INFOPLIST_FILE = SpectacleTests/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.divisiblebyzero.SpectacleTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -993,6 +1096,15 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
+		};
+		B1B2C3D400000026001E7BD7 /* Build configuration list for PBXNativeTarget "SpectacleTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1B2C3D400000024001E7BD7 /* Debug */,
+				B1B2C3D400000025001E7BD7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
 	};

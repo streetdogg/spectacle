@@ -5,6 +5,7 @@
 #import "SpectacleAccessibilityElement.h"
 #import "SpectacleDefaultShortcutHelpers.h"
 #import "SpectacleLoginItemHelper.h"
+#import "SpectaclePermissionsManager.h"
 #import "SpectacleRegisteredShortcutValidator.h"
 #import "SpectacleShortcut.h"
 #import "SpectacleShortcutJSONStorage.h"
@@ -288,6 +289,8 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
 
   NSStackView *_rootStack;
   NSView *_accessibilityBanner;
+  NSTextField *_accessibilityBannerLabel;
+  NSButton *_accessibilityResetButton;
   NSView *_tabContentHost;
 
   NSView *_shortcutsTabView;
@@ -298,7 +301,13 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSButton *_statusItemCheckbox;
   NSButton *_autoUpdateCheckbox;
   NSButton *_checkForUpdatesButton;
+  NSButton *_cancelUpdateButton;
+  NSProgressIndicator *_updateProgressIndicator;
   NSTextField *_updateStatusLabel;
+
+  NSImageView *_accessibilityStatusIconView;
+  NSTextField *_accessibilityStatusLabel;
+  NSButton *_resetPermissionsButton;
 
   NSTableView *_disabledAppsTableView;
   NSButton *_removeAppButton;
@@ -340,6 +349,10 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   [[NSNotificationCenter defaultCenter] addObserver:self
                                            selector:@selector(updateGeneralControls)
                                                name:SpectacleUpdateControllerDidChangeStateNotification
+                                             object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(refreshAccessibilityBanner)
+                                               name:SpectaclePermissionsDidChangeNotification
                                              object:nil];
 }
 
@@ -424,11 +437,18 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   [iconView.widthAnchor constraintEqualToConstant:16.0].active = YES;
   [iconView.heightAnchor constraintEqualToConstant:16.0].active = YES;
 
-  NSTextField *messageLabel = [NSTextField wrappingLabelWithString:NSLocalizedString(@"AccessibilityBannerMessage", @"Banner message when Accessibility is not granted")];
-  messageLabel.font = [NSFont systemFontOfSize:11.5 weight:NSFontWeightMedium];
-  messageLabel.textColor = [NSColor labelColor];
-  [messageLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
-  [messageLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  _accessibilityBannerLabel = [NSTextField wrappingLabelWithString:NSLocalizedString(@"AccessibilityBannerMessage", @"Banner message when Accessibility is not granted")];
+  _accessibilityBannerLabel.font = [NSFont systemFontOfSize:11.5 weight:NSFontWeightMedium];
+  _accessibilityBannerLabel.textColor = [NSColor labelColor];
+  [_accessibilityBannerLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [_accessibilityBannerLabel setContentHuggingPriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  _accessibilityResetButton = [NSButton buttonWithTitle:NSLocalizedString(@"AccessibilityBannerResetButton", @"Reset & Re-grant button")
+                                                 target:self
+                                                 action:@selector(resetAccessibilityPermissions:)];
+  _accessibilityResetButton.controlSize = NSControlSizeSmall;
+  [_accessibilityResetButton setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [_accessibilityResetButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 
   NSButton *openButton = [NSButton buttonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")
                                             target:self
@@ -437,7 +457,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   [openButton setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
   [openButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSStackView *row = [NSStackView stackViewWithViews:@[iconView, messageLabel, openButton]];
+  NSStackView *row = [NSStackView stackViewWithViews:@[iconView, _accessibilityBannerLabel, _accessibilityResetButton, openButton]];
   row.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   row.alignment = NSLayoutAttributeCenterY;
   row.spacing = 10.0;
@@ -466,7 +486,16 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
 
 - (void)refreshAccessibilityBanner
 {
-  BOOL trusted = AXIsProcessTrustedWithOptions(NULL);
+  SpectaclePermissionsManager *permissionsManager = [SpectaclePermissionsManager sharedManager];
+  BOOL isPostUpdateStale = [permissionsManager evaluateAndRecordCurrentAccessibilityState];
+  BOOL trusted = permissionsManager.isAccessibilityTrusted;
+
+  _accessibilityBannerLabel.stringValue = isPostUpdateStale
+    ? NSLocalizedString(@"AccessibilityBannerPostUpdateMessage", @"Banner message when Accessibility may be stale after update")
+    : NSLocalizedString(@"AccessibilityBannerMessage", @"Banner message when Accessibility is not granted");
+
+  [self updatePermissionsControls];
+
   BOOL shouldHide = trusted;
   if (_accessibilityBanner.hidden != shouldHide) {
     _accessibilityBanner.hidden = shouldHide;
@@ -811,24 +840,88 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
                                               target:self
                                               action:@selector(checkForUpdates:)];
   [_checkForUpdatesButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [_checkForUpdatesButton setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  _updateStatusLabel = [NSTextField labelWithString:@""];
+  _cancelUpdateButton = [NSButton buttonWithTitle:NSLocalizedString(@"ButtonLabelNegative", @"Cancel")
+                                           target:self
+                                           action:@selector(cancelUpdateDownload:)];
+  _cancelUpdateButton.hidden = YES;
+  [_cancelUpdateButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+  [_cancelUpdateButton setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  _updateStatusLabel = [NSTextField wrappingLabelWithString:@""];
   _updateStatusLabel.font = [NSFont systemFontOfSize:11.5];
   _updateStatusLabel.textColor = [NSColor secondaryLabelColor];
-  _updateStatusLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+  [_updateStatusLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
 
-  NSStackView *updateActionRow = [NSStackView stackViewWithViews:@[_checkForUpdatesButton, _updateStatusLabel]];
+  _updateProgressIndicator = [NSProgressIndicator new];
+  _updateProgressIndicator.style = NSProgressIndicatorStyleBar;
+  _updateProgressIndicator.controlSize = NSControlSizeSmall;
+  _updateProgressIndicator.minValue = 0.0;
+  _updateProgressIndicator.maxValue = 1.0;
+  _updateProgressIndicator.hidden = YES;
+  _updateProgressIndicator.translatesAutoresizingMaskIntoConstraints = NO;
+
+  NSStackView *updateActionRow = [NSStackView stackViewWithViews:@[_checkForUpdatesButton, _cancelUpdateButton, _updateStatusLabel]];
   updateActionRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
   updateActionRow.alignment = NSLayoutAttributeCenterY;
   updateActionRow.spacing = 10.0;
 
-  NSStackView *updatesStack = [NSStackView stackViewWithViews:@[_autoUpdateCheckbox, updateActionRow]];
+  NSStackView *updatesStack = [NSStackView stackViewWithViews:@[_autoUpdateCheckbox, updateActionRow, _updateProgressIndicator]];
   updatesStack.orientation = NSUserInterfaceLayoutOrientationVertical;
   updatesStack.alignment = NSLayoutAttributeLeading;
   updatesStack.spacing = 10.0;
+  [NSLayoutConstraint activateConstraints:@[
+    [updateActionRow.widthAnchor constraintEqualToAnchor:updatesStack.widthAnchor],
+    [_updateProgressIndicator.widthAnchor constraintEqualToAnchor:updatesStack.widthAnchor],
+  ]];
 
   NSView *updatesCard = [self buildCardWithTitle:NSLocalizedString(@"GeneralSectionUpdates", @"Updates section")
                                         bodyView:updatesStack];
+
+  // Permissions card
+  _accessibilityStatusIconView = [NSImageView new];
+  _accessibilityStatusIconView.translatesAutoresizingMaskIntoConstraints = NO;
+  [_accessibilityStatusIconView.widthAnchor constraintEqualToConstant:15.0].active = YES;
+  [_accessibilityStatusIconView.heightAnchor constraintEqualToConstant:15.0].active = YES;
+
+  _accessibilityStatusLabel = [NSTextField labelWithString:@""];
+  _accessibilityStatusLabel.font = [NSFont systemFontOfSize:12.5 weight:NSFontWeightMedium];
+  _accessibilityStatusLabel.textColor = [NSColor labelColor];
+
+  NSStackView *permissionStatusRow = [NSStackView stackViewWithViews:@[_accessibilityStatusIconView, _accessibilityStatusLabel]];
+  permissionStatusRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+  permissionStatusRow.alignment = NSLayoutAttributeCenterY;
+  permissionStatusRow.spacing = 7.0;
+
+  NSTextField *permissionNoteLabel = [NSTextField wrappingLabelWithString:NSLocalizedString(@"GeneralPermissionsDescription", @"Permissions card description")];
+  permissionNoteLabel.font = [NSFont systemFontOfSize:11.5];
+  permissionNoteLabel.textColor = [NSColor secondaryLabelColor];
+  [permissionNoteLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  _resetPermissionsButton = [NSButton buttonWithTitle:NSLocalizedString(@"ButtonLabelResetPermissions", @"Reset & Re-grant Permissions button")
+                                               target:self
+                                               action:@selector(resetAccessibilityPermissionsFromGeneral:)];
+  [_resetPermissionsButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  NSButton *openPermissionsSettingsButton = [NSButton buttonWithTitle:NSLocalizedString(@"AccessibilityBannerOpenSettingsButton", @"Open System Settings button")
+                                                               target:self
+                                                               action:@selector(openAccessibilitySettings:)];
+  [openPermissionsSettingsButton setContentHuggingPriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
+
+  NSStackView *permissionButtonRow = [NSStackView stackViewWithViews:@[_resetPermissionsButton, openPermissionsSettingsButton]];
+  permissionButtonRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+  permissionButtonRow.alignment = NSLayoutAttributeCenterY;
+  permissionButtonRow.spacing = 8.0;
+
+  NSStackView *permissionsStack = [NSStackView stackViewWithViews:@[permissionStatusRow, permissionNoteLabel, permissionButtonRow]];
+  permissionsStack.orientation = NSUserInterfaceLayoutOrientationVertical;
+  permissionsStack.alignment = NSLayoutAttributeLeading;
+  permissionsStack.spacing = 8.0;
+  [permissionNoteLabel.widthAnchor constraintEqualToAnchor:permissionsStack.widthAnchor].active = YES;
+
+  NSView *permissionsCard = [self buildCardWithTitle:NSLocalizedString(@"GeneralSectionPermissions", @"Permissions section")
+                                            bodyView:permissionsStack];
 
   // About card
   NSImageView *appIconView = [NSImageView imageViewWithImage:[NSImage imageNamed:NSImageNameApplicationIcon]];
@@ -869,7 +962,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   NSView *aboutCard = [self buildCardWithTitle:NSLocalizedString(@"GeneralSectionAbout", @"About section")
                                       bodyView:aboutRow];
 
-  NSStackView *content = [NSStackView stackViewWithViews:@[startupCard, updatesCard, aboutCard]];
+  NSStackView *content = [NSStackView stackViewWithViews:@[startupCard, updatesCard, permissionsCard, aboutCard]];
   content.orientation = NSUserInterfaceLayoutOrientationVertical;
   content.alignment = NSLayoutAttributeLeading;
   content.spacing = 14.0;
@@ -885,6 +978,7 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
     [content.trailingAnchor constraintEqualToAnchor:container.trailingAnchor constant:-20.0],
     [startupCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
     [updatesCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
+    [permissionsCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
     [aboutCard.widthAnchor constraintEqualToAnchor:content.widthAnchor],
   ]];
 
@@ -904,6 +998,38 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   _autoUpdateCheckbox.state = updater.automaticallyChecksForUpdates ? NSControlStateValueOn : NSControlStateValueOff;
   _checkForUpdatesButton.enabled = !updater.isBusy;
 
+  if (updater.state == SpectacleUpdateStateAvailable && updater.availableRelease) {
+    _checkForUpdatesButton.title = [NSString stringWithFormat:NSLocalizedString(@"ButtonLabelInstallUpdateFormat", @"Install update button format"),
+                                    updater.availableRelease.version];
+  } else if (updater.state == SpectacleUpdateStateReadyToInstallDMG) {
+    _checkForUpdatesButton.title = NSLocalizedString(@"ButtonLabelOpenInstaller", @"Open installer button");
+  } else {
+    _checkForUpdatesButton.title = NSLocalizedString(@"ButtonLabelCheckForUpdates", @"Check for Updates button");
+  }
+
+  BOOL showCancel = (updater.state == SpectacleUpdateStateDownloading);
+  _cancelUpdateButton.hidden = !showCancel;
+
+  BOOL wasProgressHidden = _updateProgressIndicator.hidden;
+  BOOL showProgress = updater.isBusy;
+  _updateProgressIndicator.hidden = !showProgress;
+  if (showProgress) {
+    if (updater.state == SpectacleUpdateStateDownloading && updater.totalBytes > 0) {
+      if (_updateProgressIndicator.isIndeterminate) {
+        [_updateProgressIndicator stopAnimation:nil];
+        _updateProgressIndicator.indeterminate = NO;
+      }
+      _updateProgressIndicator.doubleValue = updater.downloadProgress;
+    } else {
+      if (!_updateProgressIndicator.isIndeterminate) {
+        _updateProgressIndicator.indeterminate = YES;
+      }
+      [_updateProgressIndicator startAnimation:nil];
+    }
+  } else {
+    [_updateProgressIndicator stopAnimation:nil];
+  }
+
   if (updater.statusMessage.length > 0) {
     _updateStatusLabel.stringValue = updater.statusMessage;
   } else if (updater.lastUpdateCheckDate) {
@@ -916,6 +1042,28 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
   } else {
     _updateStatusLabel.stringValue = NSLocalizedString(@"UpdateLastCheckedNever", @"Never checked status");
   }
+
+  [self updatePermissionsControls];
+
+  if (wasProgressHidden != _updateProgressIndicator.hidden
+      && self.window.isVisible
+      && [_selectedTabIdentifier isEqualToString:SpectacleSettingsTabGeneralIdentifier]) {
+    [self resizeWindowToFitAnimated:NO];
+  }
+}
+
+- (void)updatePermissionsControls
+{
+  if (!_accessibilityStatusLabel || !_accessibilityStatusIconView) {
+    return;
+  }
+  BOOL trusted = [SpectaclePermissionsManager sharedManager].isAccessibilityTrusted;
+  NSString *symbolName = trusted ? @"checkmark.circle.fill" : @"exclamationmark.triangle.fill";
+  _accessibilityStatusIconView.image = [NSImage imageWithSystemSymbolName:symbolName accessibilityDescription:nil];
+  _accessibilityStatusIconView.contentTintColor = trusted ? [NSColor systemGreenColor] : [NSColor systemOrangeColor];
+  _accessibilityStatusLabel.stringValue = trusted
+    ? NSLocalizedString(@"PermissionsStatusGranted", @"Accessibility granted status")
+    : NSLocalizedString(@"PermissionsStatusNotGranted", @"Accessibility not granted status");
 }
 
 #pragma mark - Tab 3: Disabled Apps
@@ -1306,7 +1454,23 @@ didClearExistingShortcut:(SpectacleShortcut *)shortcut
 
 - (IBAction)checkForUpdates:(id)sender
 {
-  [[SpectacleUpdateController sharedController] checkForUpdatesInitiatedByUser:YES];
+  SpectacleUpdateController *updater = [SpectacleUpdateController sharedController];
+  if (updater.state == SpectacleUpdateStateAvailable || updater.state == SpectacleUpdateStateReadyToInstallDMG) {
+    [updater presentAvailableUpdateAlertIfPossible];
+  } else {
+    [updater checkForUpdatesInitiatedByUser:YES];
+  }
+}
+
+- (IBAction)cancelUpdateDownload:(id)sender
+{
+  [[SpectacleUpdateController sharedController] cancelDownload];
+}
+
+- (IBAction)resetAccessibilityPermissionsFromGeneral:(id)sender
+{
+  [[SpectaclePermissionsManager sharedManager] resetAndOpenAccessibilitySettingsFromWindow:self.window
+                                                                          confirmIfTrusted:YES];
 }
 
 - (IBAction)showAboutPanel:(id)sender
@@ -1382,8 +1546,13 @@ didClearExistingShortcut:(SpectacleShortcut *)shortcut
 
 - (IBAction)openAccessibilitySettings:(id)sender
 {
-  NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"];
-  [[NSWorkspace sharedWorkspace] openURL:url];
+  [[SpectaclePermissionsManager sharedManager] openAccessibilitySettings];
+}
+
+- (IBAction)resetAccessibilityPermissions:(id)sender
+{
+  [[SpectaclePermissionsManager sharedManager] resetAndOpenAccessibilitySettingsFromWindow:self.window
+                                                                          confirmIfTrusted:NO];
 }
 
 @end
