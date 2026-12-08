@@ -1,5 +1,7 @@
 #import "SpectacleAppDelegate.h"
 
+#import <stdlib.h>
+
 #import "SpectacleAccessibilityElement.h"
 #import "SpectacleDefaultShortcutHelpers.h"
 #import "SpectacleMigratingShortcutStorage.h"
@@ -137,6 +139,12 @@
   preferencesItem.target = self;
   [menu addItem:preferencesItem];
 
+  NSMenuItem *hideFromMenuBarItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"MenuItemTitleHideFromMenuBar", @"Hide from Menu Bar menu item title")
+                                                               action:@selector(hideFromMenuBar:)
+                                                        keyEquivalent:@""];
+  hideFromMenuBarItem.target = self;
+  [menu addItem:hideFromMenuBarItem];
+
   [menu addItem:[NSMenuItem separatorItem]];
 
   NSMenuItem *disableItem = [[NSMenuItem alloc] initWithTitle:@"Disable Shortcuts" action:nil keyEquivalent:@""];
@@ -156,6 +164,12 @@
   [menu addItem:disableItem];
 
   [menu addItem:[NSMenuItem separatorItem]];
+
+  NSMenuItem *restartItem = [[NSMenuItem alloc] initWithTitle:NSLocalizedString(@"MenuItemTitleRestart", @"Restart Spectacle menu item title")
+                                                       action:@selector(restartApplication:)
+                                                keyEquivalent:@""];
+  restartItem.target = self;
+  [menu addItem:restartItem];
 
   NSMenuItem *quitItem = [[NSMenuItem alloc] initWithTitle:@"Quit Spectacle"
                                                     action:@selector(terminate:)
@@ -332,6 +346,9 @@
 
 - (BOOL)validateMenuItem:(NSMenuItem *)menuItem
 {
+  if (menuItem.action == @selector(restartApplication:)) {
+    return [SpectacleUpdateController sharedController].state != SpectacleUpdateStateInstalling;
+  }
   return YES;
 }
 
@@ -369,10 +386,51 @@
   [_preferencesController showWindow:sender];
 }
 
+- (IBAction)hideFromMenuBar:(id)sender
+{
+  NSUserDefaults *userDefaults = NSUserDefaults.standardUserDefaults;
+  if (![userDefaults boolForKey:@"BackgroundAlertSuppressed"]) {
+    [self activateApplication];
+    [SpectacleUtilities displayRunningInBackgroundAlertWithCallback:^(BOOL isConfirmed, BOOL isSuppressed) {
+      if (!isConfirmed) {
+        return;
+      }
+      [userDefaults setBool:isSuppressed forKey:@"BackgroundAlertSuppressed"];
+      [userDefaults setBool:NO forKey:@"StatusItemEnabled"];
+      [[NSNotificationCenter defaultCenter] postNotificationName:@"SpectacleStatusItemDisabledNotification" object:self];
+    }];
+    return;
+  }
+  [userDefaults setBool:NO forKey:@"StatusItemEnabled"];
+  [[NSNotificationCenter defaultCenter] postNotificationName:@"SpectacleStatusItemDisabledNotification" object:self];
+}
+
+- (IBAction)restartApplication:(id)sender
+{
+  [self flushPendingStateSynchronously];
+
+  pid_t pid = NSProcessInfo.processInfo.processIdentifier;
+  NSString *relaunchScript = [SpectacleUpdateController buildUnprivilegedRelaunchScriptForPID:pid tccServices:@[]];
+  NSTask *task = [NSTask new];
+  task.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
+  task.arguments = @[@"-c", relaunchScript, @"relaunch-helper", NSBundle.mainBundle.bundlePath, @""];
+  task.standardInput = [NSFileHandle fileHandleWithNullDevice];
+  task.standardOutput = [NSFileHandle fileHandleWithNullDevice];
+  task.standardError = [NSFileHandle fileHandleWithNullDevice];
+
+  NSError *error = nil;
+  if (![task launchAndReturnError:&error]) {
+    NSLog(@"Failed to schedule Spectacle relaunch: %@", error.localizedDescription);
+    return;
+  }
+  exit(0);
+}
+
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)application hasVisibleWindows:(BOOL)visibleWindows
 {
   [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"StatusItemEnabled"];
   [self enableStatusItem];
+  [[NSNotificationCenter defaultCenter] postNotificationName:@"SpectacleStatusItemEnabledNotification" object:self];
   return YES;
 }
 

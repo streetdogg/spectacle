@@ -367,6 +367,14 @@ static NSImage *iconForShortcutName(NSString *shortcutName)
                                            selector:@selector(refreshAccessibilityBanner)
                                                name:SpectaclePermissionsDidChangeNotification
                                              object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(updateGeneralControls)
+                                               name:@"SpectacleStatusItemEnabledNotification"
+                                             object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self
+                                           selector:@selector(updateGeneralControls)
+                                               name:@"SpectacleStatusItemDisabledNotification"
+                                             object:nil];
 }
 
 - (void)showWindow:(id)sender
